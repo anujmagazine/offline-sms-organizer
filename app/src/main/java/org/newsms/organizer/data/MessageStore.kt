@@ -1,0 +1,383 @@
+package org.newsms.organizer.data
+
+import android.content.ContentValues
+import android.database.Cursor
+import android.database.sqlite.SQLiteDatabase
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.update
+import org.newsms.organizer.core.Address
+import org.newsms.organizer.core.Category
+import org.newsms.organizer.core.Classifier
+import org.newsms.organizer.core.SenderRule
+
+/** All reads and writes of the app's own database. Call from a background thread. */
+class MessageStore(private val helper: LocalDb) {
+
+    private val _changes = MutableStateFlow(0L)
+    /** Increments after every write so screens can reload. */
+    val changes: StateFlow<Long> = _changes
+
+    fun notifyChanged() = _changes.update { it + 1 }
+
+    private val db: SQLiteDatabase get() = helper.writableDatabase
+
+    // ---------- Writing ----------
+
+    fun buildMsg(raw: RawSms, source: Int, rule: SenderRule?): Msg {
+        val key = Address.threadKey(raw.address)
+        val incoming = raw.type == SmsType.INBOX
+        val result = Classifier.classify(raw.address, raw.body, incoming, rule)
+        return Msg(
+            systemId = raw.systemId,
+            address = raw.address,
+            threadKey = key,
+            body = raw.body,
+            date = raw.date,
+            dateSent = raw.dateSent,
+            type = raw.type,
+            read = raw.read,
+            subId = raw.subId,
+            category = result.category,
+            otp = result.otp,
+            source = source,
+        )
+    }
+
+    /** Inserts messages, skipping duplicates and messages you deleted earlier. Never changes existing messages' content. */
+    fun insertAll(msgs: List<Msg>): InsertResult {
+        if (msgs.isEmpty()) return InsertResult.EMPTY
+        var inserted = 0
+        var duplicates = 0
+        var deleted = 0
+        val d = db
+        d.beginTransaction()
+        try {
+            val insert = d.compileStatement(
+                "INSERT OR IGNORE INTO messages(system_id, address, thread_key, body, date, date_sent, type, read, " +
+                    "sub_id, category, otp, source, dedup_key) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)"
+            )
+            val isDeleted = d.compileStatement("SELECT COUNT(*) FROM deleted_keys WHERE dedup_key = ?")
+            val backfill = d.compileStatement(
+                "UPDATE messages SET system_id = ? WHERE dedup_key = ? AND system_id IS NULL"
+            )
+            for (m in msgs) {
+                val key = dedupKey(m)
+                isDeleted.bindString(1, key)
+                if (isDeleted.simpleQueryForLong() > 0) {
+                    deleted++
+                    continue
+                }
+                insert.clearBindings()
+                if (m.systemId != null) insert.bindLong(1, m.systemId) else insert.bindNull(1)
+                insert.bindString(2, m.address)
+                insert.bindString(3, m.threadKey)
+                insert.bindString(4, m.body)
+                insert.bindLong(5, m.date)
+                insert.bindLong(6, m.dateSent)
+                insert.bindLong(7, m.type.toLong())
+                insert.bindLong(8, if (m.read) 1 else 0)
+                insert.bindLong(9, m.subId.toLong())
+                insert.bindString(10, m.category.name)
+                if (m.otp != null) insert.bindString(11, m.otp) else insert.bindNull(11)
+                insert.bindLong(12, m.source.toLong())
+                insert.bindString(13, key)
+                if (insert.executeInsert() == -1L) {
+                    duplicates++
+                    if (m.systemId != null) {
+                        backfill.bindLong(1, m.systemId)
+                        backfill.bindString(2, key)
+                        backfill.executeUpdateDelete()
+                    }
+                } else {
+                    inserted++
+                }
+            }
+            d.setTransactionSuccessful()
+        } finally {
+            d.endTransaction()
+        }
+        return InsertResult(inserted, duplicates, deleted)
+    }
+
+    /** Inserts one message and returns its id (the existing id if it was a duplicate), or -1 if you deleted it before. */
+    fun insertOne(m: Msg): Long {
+        insertAll(listOf(m))
+        return idForKey(dedupKey(m)) ?: -1L
+    }
+
+    fun idForKey(key: String): Long? =
+        db.rawQuery("SELECT id FROM messages WHERE dedup_key = ?", arrayOf(key)).use { c ->
+            if (c.moveToFirst()) c.getLong(0) else null
+        }
+
+    fun dedupKey(m: Msg): String = Address.dedupKey(m.threadKey, m.date, m.incoming, m.body)
+
+    fun updateType(id: Long, type: Int) {
+        db.update("messages", ContentValues().apply { put("type", type) }, "id = ?", arrayOf(id.toString()))
+    }
+
+    fun updateSystemId(id: Long, systemId: Long) {
+        db.update("messages", ContentValues().apply { put("system_id", systemId) }, "id = ?", arrayOf(id.toString()))
+    }
+
+    /** Marks a conversation read. Returns the phone-database ids of the messages that changed. */
+    fun markThreadRead(threadKey: String): List<Long> {
+        val systemIds = db.rawQuery(
+            "SELECT system_id FROM messages WHERE thread_key = ? AND read = 0 AND type = 1 AND system_id IS NOT NULL",
+            arrayOf(threadKey)
+        ).use { c -> buildList { while (c.moveToNext()) add(c.getLong(0)) } }
+        db.update(
+            "messages", ContentValues().apply { put("read", 1) },
+            "thread_key = ? AND read = 0", arrayOf(threadKey)
+        )
+        return systemIds
+    }
+
+    /** Deletes messages from this app. Returns their phone-database ids. */
+    fun deleteMessages(ids: List<Long>): List<Long> {
+        if (ids.isEmpty()) return emptyList()
+        val systemIds = mutableListOf<Long>()
+        val d = db
+        d.beginTransaction()
+        try {
+            for (chunk in ids.chunked(500)) {
+                val inList = chunk.joinToString(",")
+                d.rawQuery("SELECT dedup_key, system_id FROM messages WHERE id IN ($inList)", null).use { c ->
+                    while (c.moveToNext()) {
+                        d.execSQL("INSERT OR IGNORE INTO deleted_keys(dedup_key) VALUES (?)", arrayOf(c.getString(0)))
+                        if (!c.isNull(1)) systemIds += c.getLong(1)
+                    }
+                }
+                d.execSQL("DELETE FROM messages WHERE id IN ($inList)")
+            }
+            d.setTransactionSuccessful()
+        } finally {
+            d.endTransaction()
+        }
+        return systemIds
+    }
+
+    fun deleteThread(threadKey: String): List<Long> {
+        val ids = db.rawQuery("SELECT id FROM messages WHERE thread_key = ?", arrayOf(threadKey)).use { c ->
+            buildList { while (c.moveToNext()) add(c.getLong(0)) }
+        }
+        return deleteMessages(ids)
+    }
+
+    // ---------- Sender rules ----------
+
+    fun rule(threadKey: String): SenderRule? =
+        db.rawQuery("SELECT category, blocked FROM sender_rules WHERE thread_key = ?", arrayOf(threadKey)).use { c ->
+            if (c.moveToFirst()) SenderRule(threadKey, Category.fromName(c.getString(0)), c.getInt(1) == 1) else null
+        }
+
+    fun rules(): Map<String, SenderRule> =
+        db.rawQuery("SELECT thread_key, category, blocked FROM sender_rules", null).use { c ->
+            buildMap {
+                while (c.moveToNext()) {
+                    val k = c.getString(0)
+                    put(k, SenderRule(k, Category.fromName(c.getString(1)), c.getInt(2) == 1))
+                }
+            }
+        }
+
+    fun blockedSenders(): List<String> =
+        db.rawQuery("SELECT thread_key FROM sender_rules WHERE blocked = 1 ORDER BY thread_key", null).use { c ->
+            buildList { while (c.moveToNext()) add(c.getString(0)) }
+        }
+
+    private fun saveRule(rule: SenderRule) {
+        db.insertWithOnConflict(
+            "sender_rules", null,
+            ContentValues().apply {
+                put("thread_key", rule.threadKey)
+                put("category", rule.category?.name)
+                put("blocked", if (rule.blocked) 1 else 0)
+            },
+            SQLiteDatabase.CONFLICT_REPLACE
+        )
+    }
+
+    /** Puts all messages of this sender (except OTPs) in a category, now and in future. */
+    fun setThreadCategory(threadKey: String, category: Category) {
+        val old = rule(threadKey)
+        saveRule(SenderRule(threadKey, category, old?.blocked ?: false))
+        reclassifyThread(threadKey)
+    }
+
+    fun setBlocked(threadKey: String, blocked: Boolean) {
+        val old = rule(threadKey)
+        saveRule(SenderRule(threadKey, old?.category, blocked))
+        reclassifyThread(threadKey)
+    }
+
+    private fun reclassifyThread(threadKey: String) {
+        val rule = rule(threadKey)
+        val msgs = threadMessages(threadKey)
+        updateCategories(msgs.map { it to Classifier.classify(it.address, it.body, it.incoming, rule) })
+    }
+
+    /** Re-runs categorization on every message (keeps your sender choices). Returns how many changed. */
+    fun reclassifyAll(progress: (Int, Int) -> Unit = { _, _ -> }): Int {
+        val rules = rules()
+        val total = count()
+        var done = 0
+        var changed = 0
+        var lastId = 0L
+        while (true) {
+            val batch = db.rawQuery(
+                "SELECT * FROM messages WHERE id > ? ORDER BY id LIMIT 1000", arrayOf(lastId.toString())
+            ).use { c -> buildList { while (c.moveToNext()) add(c.toMsg()) } }
+            if (batch.isEmpty()) break
+            lastId = batch.last().id
+            changed += updateCategories(batch.map {
+                it to Classifier.classify(it.address, it.body, it.incoming, rules[it.threadKey])
+            })
+            done += batch.size
+            progress(done, total)
+        }
+        return changed
+    }
+
+    private fun updateCategories(items: List<Pair<Msg, Classifier.Result>>): Int {
+        var changed = 0
+        val d = db
+        d.beginTransaction()
+        try {
+            val st = d.compileStatement("UPDATE messages SET category = ?, otp = ? WHERE id = ?")
+            for ((m, r) in items) {
+                if (m.category == r.category && m.otp == r.otp) continue
+                st.clearBindings()
+                st.bindString(1, r.category.name)
+                if (r.otp != null) st.bindString(2, r.otp) else st.bindNull(2)
+                st.bindLong(3, m.id)
+                st.executeUpdateDelete()
+                changed++
+            }
+            d.setTransactionSuccessful()
+        } finally {
+            d.endTransaction()
+        }
+        return changed
+    }
+
+    // ---------- Reading ----------
+
+    /** Conversations, newest first. [filter] null = all except spam. */
+    fun conversations(filter: Category?): List<Conversation> {
+        val where = if (filter == null) "category != 'SPAM'" else "category = ?"
+        val args = if (filter == null) null else arrayOf(filter.name)
+        return db.rawQuery(
+            "SELECT thread_key, address, body, MAX(date) AS d, type, category, otp, " +
+                "SUM(CASE WHEN read = 0 AND type = 1 THEN 1 ELSE 0 END) AS unread, COUNT(*) AS cnt " +
+                "FROM messages WHERE $where GROUP BY thread_key ORDER BY d DESC",
+            args
+        ).use { c ->
+            buildList {
+                while (c.moveToNext()) {
+                    add(
+                        Conversation(
+                            threadKey = c.getString(0),
+                            address = c.getString(1),
+                            snippet = c.getString(2),
+                            date = c.getLong(3),
+                            type = c.getInt(4),
+                            category = Category.fromName(c.getString(5)) ?: Category.PERSONAL,
+                            otp = c.getString(6),
+                            unread = c.getInt(7),
+                            count = c.getInt(8),
+                        )
+                    )
+                }
+            }
+        }
+    }
+
+    /** Unread incoming messages per category; key null = all except spam. */
+    fun unreadCounts(): Map<Category?, Int> {
+        val map = HashMap<Category?, Int>()
+        db.rawQuery(
+            "SELECT category, COUNT(*) FROM messages WHERE read = 0 AND type = 1 GROUP BY category", null
+        ).use { c ->
+            while (c.moveToNext()) {
+                val cat = Category.fromName(c.getString(0)) ?: continue
+                map[cat] = c.getInt(1)
+            }
+        }
+        map[null] = map.filterKeys { it != null && it != Category.SPAM }.values.sum()
+        return map
+    }
+
+    fun threadMessages(threadKey: String): List<Msg> =
+        db.rawQuery("SELECT * FROM messages WHERE thread_key = ? ORDER BY date ASC, id ASC", arrayOf(threadKey))
+            .use { c -> buildList { while (c.moveToNext()) add(c.toMsg()) } }
+
+    fun unreadIncoming(threadKey: String, limit: Int = 6): List<Msg> =
+        db.rawQuery(
+            "SELECT * FROM messages WHERE thread_key = ? AND read = 0 AND type = 1 ORDER BY date DESC LIMIT $limit",
+            arrayOf(threadKey)
+        ).use { c -> buildList { while (c.moveToNext()) add(c.toMsg()) }.reversed() }
+
+    fun message(id: Long): Msg? =
+        db.rawQuery("SELECT * FROM messages WHERE id = ?", arrayOf(id.toString())).use { c ->
+            if (c.moveToFirst()) c.toMsg() else null
+        }
+
+    /** Full-text search. Every word must match (word beginnings count: "hdf" finds "HDFC"). */
+    fun search(query: String, limit: Int = 300): List<Msg> {
+        val tokens = query.lowercase().split(Regex("[^\\p{L}\\p{N}]+")).filter { it.isNotBlank() }
+        if (tokens.isEmpty()) return emptyList()
+        val match = tokens.joinToString(" ") { "$it*" }
+        return db.rawQuery(
+            "SELECT m.* FROM messages m JOIN messages_fts f ON f.docid = m.id " +
+                "WHERE messages_fts MATCH ? ORDER BY m.date DESC LIMIT $limit",
+            arrayOf(match)
+        ).use { c -> buildList { while (c.moveToNext()) add(c.toMsg()) } }
+    }
+
+    fun count(): Int = db.rawQuery("SELECT COUNT(*) FROM messages", null).use { c -> c.moveToFirst(); c.getInt(0) }
+
+    fun counts(): StoreCounts = db.rawQuery(
+        "SELECT COUNT(*), " +
+            "SUM(CASE WHEN system_id IS NOT NULL THEN 1 ELSE 0 END), " +
+            "SUM(CASE WHEN source = ${Source.BACKUP_FILE} THEN 1 ELSE 0 END), " +
+            "SUM(CASE WHEN source = ${Source.LIVE} THEN 1 ELSE 0 END) FROM messages",
+        null
+    ).use { c ->
+        c.moveToFirst()
+        StoreCounts(c.getInt(0), c.getInt(1), c.getInt(2), c.getInt(3))
+    }
+
+    /** Streams every message, oldest first, without loading them all into memory. */
+    fun forEachMessage(block: (Msg) -> Unit) {
+        var lastId = 0L
+        while (true) {
+            val batch = db.rawQuery(
+                "SELECT * FROM messages WHERE id > ? ORDER BY id LIMIT 1000", arrayOf(lastId.toString())
+            ).use { c -> buildList { while (c.moveToNext()) add(c.toMsg()) } }
+            if (batch.isEmpty()) return
+            batch.forEach(block)
+            lastId = batch.last().id
+        }
+    }
+
+    private fun Cursor.toMsg(): Msg {
+        val sys = getColumnIndexOrThrow("system_id")
+        return Msg(
+            id = getLong(getColumnIndexOrThrow("id")),
+            systemId = if (isNull(sys)) null else getLong(sys),
+            address = getString(getColumnIndexOrThrow("address")),
+            threadKey = getString(getColumnIndexOrThrow("thread_key")),
+            body = getString(getColumnIndexOrThrow("body")),
+            date = getLong(getColumnIndexOrThrow("date")),
+            dateSent = getLong(getColumnIndexOrThrow("date_sent")),
+            type = getInt(getColumnIndexOrThrow("type")),
+            read = getInt(getColumnIndexOrThrow("read")) == 1,
+            subId = getInt(getColumnIndexOrThrow("sub_id")),
+            category = Category.fromName(getString(getColumnIndexOrThrow("category"))) ?: Category.PERSONAL,
+            otp = getString(getColumnIndexOrThrow("otp")),
+            source = getInt(getColumnIndexOrThrow("source")),
+        )
+    }
+}

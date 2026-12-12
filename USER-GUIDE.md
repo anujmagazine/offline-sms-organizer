@@ -1,0 +1,170 @@
+# Offline SMS Organizer: User Guide
+
+A private SMS app for Android. It keeps all your messages on your phone, has no internet access,
+and sorts messages into **Personal, Transactions, OTP, Promotions and Spam**.
+
+The installable file is `release/OfflineSmsOrganizer-0.1.0.apk`.
+
+---
+
+## 0. Before anything: make an independent backup (5 minutes)
+
+Do this first, whatever else you do.
+
+1. Install **SMS Backup & Restore** (by SyncTech) from the Play Store.
+2. Back up **SMS** to the phone's storage. Turn off its cloud upload if you want to stay fully offline.
+3. Copy the `.xml` file to your PC.
+
+Offline SMS Organizer only reads your messages during migration, so this is just a safety net.
+
+---
+
+## 1. Install the app
+
+### Option A: USB cable (recommended)
+1. On the phone: **Settings › About phone › Software information**, then tap **Build number** 7 times.
+   This turns on Developer options.
+2. **Settings › Developer options › USB debugging**: turn it on.
+3. Connect the phone to the PC with a USB cable and tap **Allow** on the phone.
+4. On the PC, run:
+   ```
+   C:\dev\android-sdk\platform-tools\adb.exe install -r release\OfflineSmsOrganizer-0.1.0.apk
+   ```
+
+### Option B: copy the APK file to the phone
+1. Copy `OfflineSmsOrganizer-0.1.0.apk` to the phone (USB, Google Drive, or WhatsApp to yourself).
+2. If Samsung blocks the install: **Settings › Security and privacy › Auto Blocker**: turn it off.
+   You can turn it back on after installing.
+3. Tap the file and allow "Install unknown apps" for the app you opened it from.
+
+**If Google Play Protect says "App blocked to protect your device":** this is Google's fraud protection in
+India. It blocks any app that reads SMS when it's installed from a file, browser or chat app, and it has no
+"Install anyway" button. Use Option A (USB) instead, because that route isn't blocked. If you can't use USB:
+open **Play Store › your profile picture › Play Protect › ⚙ › Scan apps with Play Protect**, turn it off,
+install, then turn it back on straight away.
+
+**If Android says SMS permission is a "Restricted setting":** open **Settings › Apps › Offline SMS Organizer**,
+tap **⋮** (top right) › **Allow restricted settings**, then go back to the app and allow again.
+
+---
+
+## 2. Copy your existing messages (and check them)
+
+1. Open **Offline SMS Organizer**, tap **Get started**, then tap **Allow** for the permissions.
+2. Tap **Copy my messages**. You'll see a progress bar, then a summary:
+   - **Added**: messages copied into the app
+   - **Already in the app**: duplicates, which are skipped
+   - **Errors**: should be 0
+3. Check the result: **Settings (gear icon) › Messages on this phone**. It compares the number of messages on the phone
+   with the number in the app and shows **✓ Every message on the phone is in the app** when they match.
+4. Browse the tabs and search for a few old messages you know exist.
+
+**Your messages in Microsoft SMS Organizer:** Microsoft's app keeps the actual messages in Android's shared SMS
+storage, so they are all copied. What **can't** be copied is Microsoft's own extra data: its categories
+(they're recalculated here), reminders, starred messages, its blocked list, and its Google Drive backups
+(those use Microsoft's private format).
+
+**Importing a backup file** (for example the XML from step 0, or from another phone):
+**Settings › Backup & restore › Import a backup file**. Messages already in the app are skipped, so it's safe to import
+the same file more than once.
+
+---
+
+## 3. Back up your messages
+
+- **Settings › Backup & restore › Export backup now** saves one XML file. Choose where, then copy it to your PC.
+- **Weekly automatic backup**: turn it on and pick a folder. The app saves a new file there every week.
+- Backups use the "SMS Backup & Restore" format, so you can restore them into most SMS apps.
+- The app never uploads anything. Copy backup files off the phone yourself.
+
+---
+
+## 4. Switch your default SMS app (when you're ready)
+
+Until you switch, the app is in **Preview mode**: it shows and organizes everything, but your current app still
+sends, receives and notifies.
+
+**Suggested:** use Preview mode for a few days first, and check that new messages show up and the categories look right.
+
+To switch:
+1. Tap **Make default** (on the home screen or in Settings) and confirm in Android's dialog.
+2. Allow notifications, and in **Settings › Notifications & reliability** tap **Allow running in background**.
+3. Samsung only: **Settings › Battery › Background usage limits › Never sleeping apps** › add Offline SMS Organizer.
+   This stops Samsung from delaying OTP notifications.
+4. Send yourself a test SMS from another phone and check the notification and the **Copy OTP** button.
+
+**To switch back:** **phone Settings › Apps › Choose default apps › SMS app** › pick your previous app.
+Messages received or sent with Offline SMS Organizer are stored in Android's shared SMS storage, so your previous app sees them.
+
+---
+
+## 5. Everyday use
+
+- **Tabs:** All, Personal, Transactions, OTP, Promotions, Spam. The numbers show unread messages.
+- **OTP:** tap **Copy OTP 123456** in the notification, in the OTP tab, or under the message.
+- **Wrong category?** Open the conversation › **⋮** › **Move to category…**. All of that sender's messages, now and in future,
+  go there. OTPs always stay in the OTP tab.
+- **Block a sender:** **⋮ › Block sender**. Their messages go to Spam with no notification.
+- **Delete:** long-press a message, or **⋮ › Delete conversation**. The app always asks first.
+- **Dual SIM:** choose the SIM above the message box. Your choice is remembered.
+- **App lock:** Settings › Privacy › App lock (fingerprint or screen lock).
+
+---
+
+## 6. Updating the app later
+
+Install the new APK the same way. Your messages and settings stay, **as long as** the new version is signed with the
+same key. That key lives in `signing\` and `keystore.properties` in the project folder.
+
+**Back up these two to a pen drive or private cloud storage now:**
+- `signing\new-sms-organizer-release.jks`
+- `keystore.properties`
+
+If they're lost, a future version can only be installed after uninstalling, which erases the app's data.
+You'd then need to restore from your backup file. Never share them or publish them online.
+
+---
+
+## 7. Troubleshooting
+
+| Problem | Fix |
+|---|---|
+| "App not installed" | Uninstall any older copy signed with a different key, or check that you have free space. |
+| Install blocked by Samsung | Turn off **Auto Blocker** (Settings › Security and privacy). |
+| "App blocked to protect your device" (Play Protect) | Install over USB (Option A), or pause Play Protect scanning while installing. |
+| Can't allow SMS permission ("Restricted setting") | App info › ⋮ › **Allow restricted settings**, then allow again. |
+| Message counts don't match | Settings › Messages on this phone › **Re-scan phone**. Drafts and messages you deleted in this app aren't counted. |
+| OTP notifications arrive late | Turn off battery optimization (Settings › Notifications & reliability) and add the app to **Never sleeping apps**. |
+| No notifications in Preview mode | Expected: your current default app shows them. Offline SMS Organizer notifies only once it's the default. |
+| Someone sent a picture or group message | MMS isn't supported yet. You'll get an alert; ask them to send a normal SMS, or switch back temporarily. |
+| Can't reply to a bank/brand sender | Those senders (like VM-HDFCBK) can't receive SMS. That's normal. |
+
+---
+
+## 8. What works and what doesn't (version 0.1.0)
+
+**Built and tested on this PC (automated tests):**
+- Copying messages, skipping duplicates, keeping exact timestamps, skipping messages you deleted
+- XML backup import and export (round-trip is exact: special characters, emoji, line breaks), damaged-file handling, and 20,000 messages in about 5 seconds
+- Categorization and OTP detection on realistic Indian SMS examples
+- Search, unread counts, sender categories and blocking
+
+**Tested on an Android 14 emulator (simulated mobile network):** onboarding and permissions, copying existing SMS
+(7 of 7, 0 errors), categories, switching the default app through Android's official dialog, receiving a live OTP
+with the "Copy 482913" notification button, saving received messages to the phone's SMS storage, sending a reply
+(confirmed sent), the phone-vs-app count check (9 = 9, no duplicates), exporting a backup through the file picker,
+and installing an update without losing data or the default-app setting. No crashes.
+
+**Still to confirm on your Samsung:** real carrier SMS, dual SIM with two real SIMs, the notification Reply button,
+Samsung battery behaviour, contact names, and Indian sender IDs with dashes (like "VM-HDFCBK-S").
+The emulator removes the dashes, but the automated tests cover them.
+
+Note: for the "Phone" permission, Android says "make and manage phone calls". The app uses it only to tell your SIM cards
+apart. It never makes calls.
+
+**Not supported yet / limited by Android:**
+- **MMS** (pictures, group messages): can't be downloaded or sent yet.
+- **RCS chat** (Google Messages' "chat" mode): Android gives other apps no access to it.
+- Microsoft's server features: live train/flight status, cloud spam lists, names for unknown numbers.
+- Bill reminders and spending summaries: planned for a later version.
+- Importing backup files adds messages to this app only. It doesn't write them back into the phone's SMS storage.

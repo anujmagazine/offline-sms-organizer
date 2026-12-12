@@ -1,0 +1,166 @@
+package org.newsms.organizer.ui
+
+import android.content.Intent
+import android.os.Bundle
+import android.os.SystemClock
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.activity.viewModels
+import androidx.biometric.BiometricManager.Authenticators.BIOMETRIC_WEAK
+import androidx.biometric.BiometricManager.Authenticators.DEVICE_CREDENTIAL
+import androidx.biometric.BiometricPrompt
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material3.Button
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+import androidx.core.content.ContextCompat
+import androidx.fragment.app.FragmentActivity
+import androidx.lifecycle.ViewModel
+import org.newsms.organizer.Graph
+
+sealed class Screen {
+    data object Onboarding : Screen()
+    data object Home : Screen()
+    data class Thread(val threadKey: String) : Screen()
+    data object Search : Screen()
+    data class NewMessage(val address: String = "", val body: String = "") : Screen()
+    data object Settings : Screen()
+    data object Blocked : Screen()
+}
+
+class NavModel : ViewModel() {
+    val stack = mutableStateListOf<Screen>()
+    val current: Screen get() = stack.lastOrNull() ?: Screen.Home
+
+    fun push(s: Screen) { stack.add(s) }
+    fun pop() { if (stack.size > 1) stack.removeAt(stack.lastIndex) }
+    fun replace(s: Screen) { if (stack.isNotEmpty()) stack.removeAt(stack.lastIndex); stack.add(s) }
+    fun reset(s: Screen) { stack.clear(); stack.add(s) }
+}
+
+class MainActivity : FragmentActivity() {
+    private val nav: NavModel by viewModels()
+    private var locked by mutableStateOf(false)
+    private var backgroundedAt = 0L
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        enableEdgeToEdge()
+        if (nav.stack.isEmpty()) nav.reset(if (Graph.prefs.onboardingDone) Screen.Home else Screen.Onboarding)
+        if (savedInstanceState == null) {
+            locked = Graph.prefs.appLock
+            handleIntent(intent)
+        }
+        setContent {
+            AppTheme {
+                Surface(color = MaterialTheme.colorScheme.background) {
+                    if (locked) LockScreen { authenticate() } else AppRoot(nav)
+                }
+            }
+        }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        handleIntent(intent)
+    }
+
+    override fun onStart() {
+        super.onStart()
+        if (Graph.prefs.appLock && backgroundedAt > 0 && SystemClock.elapsedRealtime() - backgroundedAt > 30_000) {
+            locked = true
+        }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        Graph.resumeTick.value++
+        Graph.requestSync()
+    }
+
+    override fun onStop() {
+        super.onStop()
+        backgroundedAt = SystemClock.elapsedRealtime()
+    }
+
+    private fun handleIntent(intent: Intent?) {
+        if (intent == null || !Graph.prefs.onboardingDone) return
+        intent.getStringExtra(EXTRA_THREAD)?.let {
+            nav.reset(Screen.Home)
+            nav.push(Screen.Thread(it))
+            return
+        }
+        when (intent.action) {
+            Intent.ACTION_SENDTO, Intent.ACTION_SEND, Intent.ACTION_VIEW -> {
+                val scheme = intent.data?.scheme
+                val address = if (scheme in listOf("sms", "smsto", "mms", "mmsto"))
+                    intent.data?.schemeSpecificPart?.substringBefore('?')?.trim().orEmpty() else ""
+                val body = intent.getStringExtra("sms_body") ?: intent.getStringExtra(Intent.EXTRA_TEXT).orEmpty()
+                if (address.isNotEmpty() || body.isNotEmpty()) nav.push(Screen.NewMessage(address, body))
+            }
+        }
+    }
+
+    fun authenticate() {
+        val prompt = BiometricPrompt(this, ContextCompat.getMainExecutor(this), object : BiometricPrompt.AuthenticationCallback() {
+            override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult) {
+                locked = false
+            }
+        })
+        val info = BiometricPrompt.PromptInfo.Builder()
+            .setTitle("Unlock Offline SMS Organizer")
+            .setAllowedAuthenticators(BIOMETRIC_WEAK or DEVICE_CREDENTIAL)
+            .build()
+        prompt.authenticate(info)
+    }
+
+    companion object {
+        const val EXTRA_THREAD = "thread_key"
+    }
+}
+
+@Composable
+fun AppRoot(nav: NavModel) {
+    BackHandler(enabled = nav.stack.size > 1) { nav.pop() }
+    when (val s = nav.current) {
+        Screen.Onboarding -> OnboardingScreen(onDone = { nav.reset(Screen.Home) })
+        Screen.Home -> HomeScreen(nav)
+        is Screen.Thread -> ThreadScreen(nav, s.threadKey)
+        Screen.Search -> SearchScreen(nav)
+        is Screen.NewMessage -> NewMessageScreen(nav, s.address, s.body)
+        Screen.Settings -> SettingsScreen(nav)
+        Screen.Blocked -> BlockedScreen(nav)
+    }
+}
+
+@Composable
+fun LockScreen(onUnlock: () -> Unit) {
+    LaunchedEffect(Unit) { onUnlock() }
+    Column(
+        Modifier.fillMaxSize().padding(32.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterVertically),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Icon(Icons.Default.Lock, contentDescription = null, modifier = Modifier.size(48.dp))
+        Text("Offline SMS Organizer is locked", style = MaterialTheme.typography.titleMedium)
+        Button(onClick = onUnlock) { Text("Unlock") }
+    }
+}

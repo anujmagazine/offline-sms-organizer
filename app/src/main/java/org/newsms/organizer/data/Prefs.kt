@@ -1,0 +1,37 @@
+package org.newsms.organizer.data
+
+import android.content.Context
+import androidx.core.content.edit
+
+class Prefs(context: Context) {
+    private val sp = context.getSharedPreferences("settings", Context.MODE_PRIVATE)
+
+    var onboardingDone: Boolean
+        get() = sp.getBoolean("onboarding_done", false)
+        set(v) = sp.edit { putBoolean("onboarding_done", v) }
+
+    /** Highest phone-database id already copied into this app. */
+    var lastSyncedSystemId: Long
+        get() = sp.getLong("last_synced_system_id", 0L)
+        set(v) = sp.edit { putLong("last_synced_system_id", v) }
+
+    var appLock: Boolean
+        get() = sp.getBoolean("app_lock", false)
+        set(v) = sp.edit { putBoolean("app_lock", v) }
+
+    var autoBackupFolder: String?
+        get() = sp.getString("auto_backup_folder", null)
+        set(v) = sp.edit { putString("auto_backup_folder", v) }
+
+    var lastBackupAt: Long
+        get() = sp.getLong("last_backup_at", 0L)
+        set(v) = sp.edit { putLong("last_backup_at", v) }
+
+    var lastBackupInfo: String?
+        get() = sp.getString("last_backup_info", null)
+        set(v) = sp.edit { putString("last_backup_info", v) }
+
+    var preferredSubId: Int
+        get() = sp.getInt("preferred_sub_id", -1)
+        set(v) = sp.edit { putInt("preferred_sub_id", v) }
+}

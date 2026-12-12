@@ -1,0 +1,316 @@
+package org.newsms.organizer.ui
+
+import android.Manifest
+import android.content.Intent
+import android.net.Uri
+import android.os.PowerManager
+import android.provider.Settings
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.biometric.BiometricManager
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.Card
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.TopAppBar
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import org.newsms.organizer.BuildConfig
+import org.newsms.organizer.Graph
+import org.newsms.organizer.backup.Backup
+import org.newsms.organizer.data.StoreCounts
+import org.newsms.organizer.sms.ContactNames
+import org.newsms.organizer.sms.DefaultSms
+import org.newsms.organizer.sms.PhoneSms
+import org.newsms.organizer.sms.Sync
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun SettingsScreen(nav: NavModel) {
+    val context = LocalContext.current
+    val tick by Graph.resumeTick.collectAsState()
+    val op by Ops.state.collectAsState()
+    val isDefault = remember(tick) { DefaultSms.isDefault(context) }
+    val canRead = remember(tick) { Graph.canReadSms() }
+    val counts by rememberQuery(initial = StoreCounts(0, 0, 0, 0)) { Graph.store.counts() }
+    val phoneCount by produceState(-1, tick, op?.running) {
+        value = if (canRead) withContext(Dispatchers.IO) { runCatching { PhoneSms.count(context) }.getOrDefault(-1) } else -1
+    }
+    var backupFolder by remember { mutableStateOf(Graph.prefs.autoBackupFolder) }
+    var appLock by remember { mutableStateOf(Graph.prefs.appLock) }
+    var confirmRecategorize by remember { mutableStateOf(false) }
+
+    val refresh: (Any?) -> Unit = { Graph.resumeTick.value++ }
+    val makeDefault = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult(), refresh)
+    val permissions = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { refresh(null); ContactNames.clear() }
+    val exportFile = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/xml")) { uri ->
+        if (uri != null) Ops.run("Exporting backup") { p -> "Saved ${Backup.exportTo(context, uri, p)} messages to the backup file." }
+    }
+    val importFile = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) Ops.run("Importing backup file") { p -> Backup.importFrom(context, uri, p).describe() }
+    }
+    val pickFolder = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
+        if (uri != null) {
+            context.contentResolver.takePersistableUriPermission(
+                uri, Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
+            )
+            Graph.prefs.autoBackupFolder = uri.toString()
+            backupFolder = uri.toString()
+            Backup.scheduleWeekly(context)
+            Ops.run("Backing up to folder") { _ -> "Saved ${Backup.backupToFolder(context, uri)} messages. Weekly backups are on." }
+        }
+    }
+
+    Scaffold(
+        topBar = {
+            TopAppBar(
+                navigationIcon = { IconButton(onClick = { nav.pop() }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") } },
+                title = { Text("Settings") },
+            )
+        },
+    ) { padding ->
+        Column(
+            Modifier.padding(padding).verticalScroll(rememberScrollState()).padding(12.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            op?.let { OpCard(it) }
+
+            Section("Default SMS app") {
+                Text(
+                    if (isDefault) "Offline SMS Organizer is your default SMS app. It sends and receives your messages."
+                    else "Preview mode: your current SMS app still sends and receives. This app reads and organizes your messages.",
+                )
+                if (!isDefault) {
+                    Button(onClick = { DefaultSms.requestIntent(context)?.let { makeDefault.launch(it) } }) { Text("Make Offline SMS Organizer the default") }
+                }
+                Text(
+                    "To switch back later: phone Settings › Apps › Choose default apps › SMS app. No messages are lost either way.",
+                    style = MaterialTheme.typography.bodySmall,
+                )
+                OutlinedButton(onClick = { context.startActivity(DefaultSms.defaultAppsSettingsIntent()) }) { Text("Open default apps settings") }
+            }
+
+            Section("Messages on this phone") {
+                if (!canRead) {
+                    Text("SMS permission is off, so the app can't read your messages.")
+                    Button(onClick = { permissions.launch(OnboardingPermissions) }) { Text("Allow permissions") }
+                    RestrictedSettingsHelp()
+                } else {
+                    Text("In the phone's SMS storage: ${if (phoneCount >= 0) phoneCount else "…"}")
+                    Text("Copied into this app from the phone: ${counts.fromPhone}")
+                    Text("Imported from backup files: ${counts.fromBackupFiles}")
+                    Text("Total in this app: ${counts.total}", fontWeight = FontWeight.SemiBold)
+                    if (phoneCount >= 0) {
+                        val missing = phoneCount - counts.fromPhone
+                        Text(
+                            if (missing <= 0) "✓ Every message on the phone is in the app."
+                            else "$missing phone messages are not in the app yet (drafts and messages you deleted here are not counted). Tap Re-scan.",
+                            color = if (missing <= 0) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error,
+                        )
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Button(enabled = op?.running != true, onClick = {
+                            Ops.run("Copying messages from phone") { p -> Sync.fromPhone(context, full = true, progress = p).describe() }
+                        }) { Text("Re-scan phone") }
+                    }
+                    Text("Reading never changes or deletes anything on the phone. Duplicates are skipped.", style = MaterialTheme.typography.bodySmall)
+                }
+            }
+
+            Section("Backup & restore") {
+                Text("Backups are XML files in the common \"SMS Backup & Restore\" format, so other SMS apps can restore them too.")
+                Button(enabled = op?.running != true, onClick = { exportFile.launch(Backup.suggestedFileName()) }) { Text("Export backup now") }
+                OutlinedButton(enabled = op?.running != true, onClick = { importFile.launch(arrayOf("text/xml", "application/xml", "*/*")) }) {
+                    Text("Import a backup file")
+                }
+                Text(
+                    "Importing adds messages to this app only and skips ones already here.",
+                    style = MaterialTheme.typography.bodySmall,
+                )
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text("Weekly automatic backup", fontWeight = FontWeight.Medium)
+                        Text(
+                            if (backupFolder == null) "Off" else "On · saves a new file every week to the folder you chose",
+                            style = MaterialTheme.typography.bodySmall,
+                        )
+                    }
+                    Switch(checked = backupFolder != null, onCheckedChange = { on ->
+                        if (on) pickFolder.launch(null) else {
+                            Backup.cancelWeekly(context)
+                            Graph.prefs.autoBackupFolder = null
+                            backupFolder = null
+                        }
+                    })
+                }
+                val last = Graph.prefs.lastBackupAt
+                if (last > 0) Text("Last backup: ${fullTime(last)} (${Graph.prefs.lastBackupInfo})", style = MaterialTheme.typography.bodySmall)
+                Text(
+                    "Copy backup files to your PC or Google Drive yourself; the app never uploads anything.",
+                    style = MaterialTheme.typography.bodySmall,
+                )
+            }
+
+            Section("Notifications & reliability") {
+                val notifOk = remember(tick) { Graph.hasPermission(Manifest.permission.POST_NOTIFICATIONS) }
+                val batteryOk = remember(tick) {
+                    context.getSystemService(PowerManager::class.java).isIgnoringBatteryOptimizations(context.packageName)
+                }
+                Text(if (notifOk) "✓ Notifications allowed" else "Notifications are off")
+                if (!notifOk) Button(onClick = { permissions.launch(arrayOf(Manifest.permission.POST_NOTIFICATIONS)) }) { Text("Allow notifications") }
+                Text(if (batteryOk) "✓ Battery optimization is off for this app" else "Battery optimization may delay OTP notifications")
+                if (!batteryOk) {
+                    Button(onClick = {
+                        context.startActivity(
+                            Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:${context.packageName}"))
+                        )
+                    }) { Text("Allow running in background") }
+                }
+                Text(
+                    "On Samsung, also: Settings › Battery › Background usage limits › Never sleeping apps › add Offline SMS Organizer.",
+                    style = MaterialTheme.typography.bodySmall,
+                )
+                OutlinedButton(onClick = {
+                    context.startActivity(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName))
+                }) { Text("Notification categories") }
+            }
+
+            Section("Privacy") {
+                val canLock = remember {
+                    BiometricManager.from(context).canAuthenticate(
+                        BiometricManager.Authenticators.BIOMETRIC_WEAK or BiometricManager.Authenticators.DEVICE_CREDENTIAL
+                    ) == BiometricManager.BIOMETRIC_SUCCESS
+                }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text("App lock", fontWeight = FontWeight.Medium)
+                        Text(
+                            if (canLock) "Ask for fingerprint or screen lock when opening the app"
+                            else "Set up a screen lock on the phone first",
+                            style = MaterialTheme.typography.bodySmall,
+                        )
+                    }
+                    Switch(checked = appLock, enabled = canLock, onCheckedChange = { appLock = it; Graph.prefs.appLock = it })
+                }
+                Text(
+                    "This app has no internet permission, so it cannot send your messages anywhere. " +
+                        "You can check: App info › Permissions.",
+                    style = MaterialTheme.typography.bodySmall,
+                )
+            }
+
+            Section("Organize") {
+                OutlinedButton(onClick = { nav.push(Screen.Blocked) }) { Text("Blocked senders") }
+                OutlinedButton(enabled = op?.running != true, onClick = { confirmRecategorize = true }) { Text("Re-sort all messages into categories") }
+            }
+
+            Section("About") {
+                Text("Offline SMS Organizer ${BuildConfig.VERSION_NAME}")
+                Text(
+                    "Messages stay on this phone. Picture/group messages (MMS) are not supported yet.",
+                    style = MaterialTheme.typography.bodySmall,
+                )
+            }
+        }
+    }
+
+    if (confirmRecategorize) {
+        AlertDialog(
+            onDismissRequest = { confirmRecategorize = false },
+            title = { Text("Re-sort all messages?") },
+            text = { Text("Categories are worked out again for every message. Senders you moved or blocked keep your choice.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    confirmRecategorize = false
+                    Ops.run("Re-sorting messages") { p ->
+                        val n = withContext(Dispatchers.IO) { Graph.store.reclassifyAll(p) }
+                        Graph.store.notifyChanged()
+                        "$n messages changed category."
+                    }
+                }) { Text("Re-sort") }
+            },
+            dismissButton = { TextButton(onClick = { confirmRecategorize = false }) { Text("Cancel") } },
+        )
+    }
+}
+
+@Composable
+fun Section(title: String, content: @Composable ColumnScope.() -> Unit) {
+    Card(Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+            content()
+        }
+    }
+}
+
+@Composable
+fun OpCard(op: OpState, showDismiss: Boolean = true) {
+    Section(op.title) {
+        if (op.running) {
+            if (op.total > 0) {
+                LinearProgressIndicator(progress = { op.done.toFloat() / op.total }, modifier = Modifier.fillMaxWidth())
+                Text("${op.done} of ${op.total}")
+            } else {
+                LinearProgressIndicator(Modifier.fillMaxWidth())
+                if (op.done > 0) Text("${op.done} done")
+            }
+        } else {
+            Text(op.result ?: "Done", color = if (op.failed) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface)
+            if (showDismiss) TextButton(onClick = { Ops.dismiss() }, modifier = Modifier.align(Alignment.End)) { Text("OK") }
+        }
+    }
+}
+
+@Composable
+fun RestrictedSettingsHelp() {
+    val context = LocalContext.current
+    Text(
+        "If Android won't let you allow SMS access (\"Restricted setting\"): open App info, tap ⋮ (top right) › " +
+            "Allow restricted settings, then come back and allow again.",
+        style = MaterialTheme.typography.bodySmall,
+    )
+    OutlinedButton(onClick = {
+        context.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:${context.packageName}")))
+    }) { Text("Open App info") }
+}
+
+val OnboardingPermissions = arrayOf(
+    Manifest.permission.READ_SMS,
+    Manifest.permission.RECEIVE_SMS,
+    Manifest.permission.SEND_SMS,
+    Manifest.permission.READ_CONTACTS,
+    Manifest.permission.READ_PHONE_STATE,
+    Manifest.permission.POST_NOTIFICATIONS,
+)

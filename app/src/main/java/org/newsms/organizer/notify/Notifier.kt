@@ -1,0 +1,209 @@
+package org.newsms.organizer.notify
+
+import android.Manifest
+import android.annotation.SuppressLint
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.content.BroadcastReceiver
+import android.content.ClipData
+import android.content.ClipDescription
+import android.content.ClipboardManager
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import android.os.PersistableBundle
+import android.widget.Toast
+import androidx.core.app.NotificationCompat
+import androidx.core.app.NotificationManagerCompat
+import androidx.core.app.RemoteInput
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import org.newsms.organizer.Graph
+import org.newsms.organizer.R
+import org.newsms.organizer.core.Address
+import org.newsms.organizer.core.Category
+import org.newsms.organizer.sms.ContactNames
+import org.newsms.organizer.sms.SmsActions
+import org.newsms.organizer.ui.MainActivity
+
+object Notifier {
+    private const val CH_OTP = "otp"
+    private const val CH_PERSONAL = "personal"
+    private const val CH_TRANSACTIONS = "transactions"
+    private const val CH_PROMOTIONS = "promotions"
+    private const val CH_GENERAL = "general"
+    const val KEY_REPLY = "reply_text"
+
+    fun createChannels(context: Context) {
+        val nm = context.getSystemService(NotificationManager::class.java)
+        nm.createNotificationChannels(
+            listOf(
+                NotificationChannel(CH_OTP, "OTP codes", NotificationManager.IMPORTANCE_HIGH).apply {
+                    description = "One-time passwords, with a Copy button"
+                    lockscreenVisibility = android.app.Notification.VISIBILITY_PRIVATE
+                },
+                NotificationChannel(CH_PERSONAL, "Personal messages", NotificationManager.IMPORTANCE_HIGH),
+                NotificationChannel(CH_TRANSACTIONS, "Transactions & updates", NotificationManager.IMPORTANCE_DEFAULT),
+                NotificationChannel(CH_PROMOTIONS, "Promotions", NotificationManager.IMPORTANCE_LOW),
+                NotificationChannel(CH_GENERAL, "App alerts", NotificationManager.IMPORTANCE_DEFAULT),
+            )
+        )
+    }
+
+    private fun notificationId(threadKey: String) = threadKey.hashCode()
+
+    private fun openThreadIntent(context: Context, threadKey: String): PendingIntent {
+        val intent = Intent(context, MainActivity::class.java)
+            .setAction("open_thread")
+            .setData(Uri.parse("newsms://thread/${Uri.encode(threadKey)}"))
+            .putExtra(MainActivity.EXTRA_THREAD, threadKey)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+        return PendingIntent.getActivity(context, 0, intent, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+    }
+
+    private fun actionIntent(context: Context, action: String, threadKey: String, mutable: Boolean = false, extra: (Intent) -> Unit = {}): PendingIntent {
+        val intent = Intent(context, NotificationActionReceiver::class.java)
+            .setAction(action)
+            .setData(Uri.parse("newsms://$action/${Uri.encode(threadKey)}"))
+            .putExtra("thread_key", threadKey)
+        extra(intent)
+        val flags = PendingIntent.FLAG_UPDATE_CURRENT or if (mutable) PendingIntent.FLAG_MUTABLE else PendingIntent.FLAG_IMMUTABLE
+        return PendingIntent.getBroadcast(context, 0, intent, flags)
+    }
+
+    @SuppressLint("MissingPermission")
+    private fun post(context: Context, id: Int, builder: NotificationCompat.Builder) {
+        if (!Graph.hasPermission(Manifest.permission.POST_NOTIFICATIONS)) return
+        NotificationManagerCompat.from(context).notify(id, builder.build())
+    }
+
+    /** Notification for unread messages in one conversation. */
+    fun showIncoming(context: Context, threadKey: String) {
+        val msgs = Graph.store.unreadIncoming(threadKey)
+        val latest = msgs.lastOrNull() ?: return
+        val name = ContactNames.display(context, latest.address)
+        val channel = when (latest.category) {
+            Category.OTP -> CH_OTP
+            Category.PERSONAL -> CH_PERSONAL
+            Category.TRANSACTIONS -> CH_TRANSACTIONS
+            Category.PROMOTIONS -> CH_PROMOTIONS
+            Category.SPAM -> return
+        }
+        val title = if (latest.otp != null) "OTP ${latest.otp} · $name" else name
+        val text = if (msgs.size > 1) msgs.joinToString("\n") { it.body } else latest.body
+        val b = NotificationCompat.Builder(context, channel)
+            .setSmallIcon(R.drawable.ic_stat_message)
+            .setContentTitle(title)
+            .setContentText(latest.body)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(text))
+            .setWhen(latest.date)
+            .setShowWhen(true)
+            .setNumber(msgs.size)
+            .setCategory(NotificationCompat.CATEGORY_MESSAGE)
+            .setPriority(if (channel == CH_PROMOTIONS) NotificationCompat.PRIORITY_LOW else NotificationCompat.PRIORITY_HIGH)
+            .setContentIntent(openThreadIntent(context, threadKey))
+            .setAutoCancel(true)
+            .setOnlyAlertOnce(false)
+            .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
+            .setPublicVersion(
+                NotificationCompat.Builder(context, channel)
+                    .setSmallIcon(R.drawable.ic_stat_message)
+                    .setContentTitle(if (latest.otp != null) "OTP received" else "New message")
+                    .build()
+            )
+
+        latest.otp?.let { otp ->
+            b.addAction(0, "Copy $otp", actionIntent(context, ACTION_COPY_OTP, threadKey) { it.putExtra("otp", otp) })
+        }
+        if (Address.canReply(latest.address)) {
+            val remoteInput = RemoteInput.Builder(KEY_REPLY).setLabel("Reply").build()
+            b.addAction(
+                NotificationCompat.Action.Builder(0, "Reply", actionIntent(context, ACTION_REPLY, threadKey, mutable = true) {
+                    it.putExtra("address", latest.address)
+                }).addRemoteInput(remoteInput).setAllowGeneratedReplies(false).build()
+            )
+        }
+        b.addAction(0, "Mark read", actionIntent(context, ACTION_MARK_READ, threadKey))
+        post(context, notificationId(threadKey), b)
+    }
+
+    fun showSendFailed(context: Context, threadKey: String, address: String) {
+        val b = NotificationCompat.Builder(context, CH_GENERAL)
+            .setSmallIcon(R.drawable.ic_stat_message)
+            .setContentTitle("Message not sent")
+            .setContentText("To ${ContactNames.display(context, address)}. Open the conversation to retry.")
+            .setContentIntent(openThreadIntent(context, threadKey))
+            .setAutoCancel(true)
+        post(context, notificationId("failed:$threadKey"), b)
+    }
+
+    fun showMmsUnsupported(context: Context) {
+        val b = NotificationCompat.Builder(context, CH_GENERAL)
+            .setSmallIcon(R.drawable.ic_stat_message)
+            .setContentTitle("Picture or group message received")
+            .setContentText("Offline SMS Organizer can't download MMS yet. Ask the sender to send a normal SMS.")
+            .setStyle(NotificationCompat.BigTextStyle().bigText(
+                "Offline SMS Organizer can't download MMS (picture or group messages) yet. " +
+                    "Ask the sender to send a normal SMS, or switch back to your previous SMS app to receive MMS."
+            ))
+            .setAutoCancel(true)
+        post(context, 7001, b)
+    }
+
+    fun cancel(context: Context, threadKey: String) {
+        NotificationManagerCompat.from(context).cancel(notificationId(threadKey))
+    }
+
+    fun copyOtp(context: Context, otp: String) {
+        val cm = context.getSystemService(ClipboardManager::class.java)
+        val clip = ClipData.newPlainText("OTP", otp).apply {
+            // Hide the code from clipboard previews (Android 13+).
+            description.extras = PersistableBundle().apply { putBoolean(ClipDescription.EXTRA_IS_SENSITIVE, true) }
+        }
+        cm.setPrimaryClip(clip)
+        Toast.makeText(context, "OTP copied", Toast.LENGTH_SHORT).show()
+    }
+
+    const val ACTION_COPY_OTP = "copy_otp"
+    const val ACTION_REPLY = "reply"
+    const val ACTION_MARK_READ = "mark_read"
+}
+
+class NotificationActionReceiver : BroadcastReceiver() {
+    override fun onReceive(context: Context, intent: Intent) {
+        val threadKey = intent.getStringExtra("thread_key") ?: return
+        when (intent.action) {
+            Notifier.ACTION_COPY_OTP -> {
+                intent.getStringExtra("otp")?.let { Notifier.copyOtp(context, it) }
+                markRead(context, threadKey)
+            }
+            Notifier.ACTION_MARK_READ -> markRead(context, threadKey)
+            Notifier.ACTION_REPLY -> {
+                val text = RemoteInput.getResultsFromIntent(intent)?.getCharSequence(Notifier.KEY_REPLY)?.toString()
+                val address = intent.getStringExtra("address")
+                if (text.isNullOrBlank() || address == null) return
+                val pending = goAsync()
+                Graph.scope.launch(Dispatchers.IO) {
+                    try {
+                        SmsActions.send(context, address, text, Graph.prefs.preferredSubId)
+                        SmsActions.markThreadRead(context, threadKey)
+                    } finally {
+                        pending.finish()
+                    }
+                }
+            }
+        }
+    }
+
+    private fun markRead(context: Context, threadKey: String) {
+        val pending = goAsync()
+        Graph.scope.launch(Dispatchers.IO) {
+            try {
+                SmsActions.markThreadRead(context, threadKey)
+            } finally {
+                pending.finish()
+            }
+        }
+    }
+}

@@ -1,0 +1,207 @@
+package org.newsms.organizer
+
+import android.content.Context
+import androidx.test.core.app.ApplicationProvider
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.newsms.organizer.backup.Backup
+import org.newsms.organizer.backup.SmsXml
+import org.newsms.organizer.core.Category
+import org.newsms.organizer.data.LocalDb
+import org.newsms.organizer.data.MessageStore
+import org.newsms.organizer.data.RawSms
+import org.newsms.organizer.data.SmsType
+import org.newsms.organizer.data.Source
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import java.io.ByteArrayInputStream
+import java.io.StringWriter
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34], application = android.app.Application::class)
+class StoreAndBackupTest {
+    private lateinit var db: LocalDb
+    private lateinit var store: MessageStore
+
+    @Before fun setUp() {
+        val ctx = ApplicationProvider.getApplicationContext<Context>()
+        db = LocalDb(ctx, null) // in-memory
+        store = MessageStore(db)
+    }
+
+    @After fun tearDown() = db.close()
+
+    private fun raw(address: String, body: String, date: Long, type: Int = SmsType.INBOX, systemId: Long? = null, read: Boolean = true) =
+        RawSms(systemId, address, body, date, date - 1000, type, read, 1)
+
+    private fun insert(vararg r: RawSms, source: Int = Source.PHONE) =
+        store.insertAll(r.map { store.buildMsg(it, source, null) })
+
+    @Test fun insertsAndPreservesFields() {
+        val res = insert(raw("+919000000001", "Hello there", 1733650000123, systemId = 55))
+        assertEquals(1, res.inserted)
+        val m = store.threadMessages("9000000001").single()
+        assertEquals("+919000000001", m.address)
+        assertEquals("Hello there", m.body)
+        assertEquals(1733650000123, m.date)          // exact timestamp kept
+        assertEquals(1733649999123, m.dateSent)
+        assertEquals(SmsType.INBOX, m.type)
+        assertEquals(55L, m.systemId)
+        assertEquals(1, m.subId)
+        assertEquals(Category.PERSONAL, m.category)
+    }
+
+    @Test fun duplicatesAreSkipped() {
+        val r = raw("VM-HDFCBK-S", "Rs 100 debited from A/c XX1234", 1733650000000)
+        assertEquals(1, insert(r).inserted)
+        val again = insert(r)
+        assertEquals(0, again.inserted)
+        assertEquals(1, again.duplicates)
+        assertEquals(1, store.count())
+    }
+
+    @Test fun phoneScanAfterBackupImportBackfillsPhoneId() {
+        insert(raw("VM-HDFCBK-S", "Rs 100 debited", 1733650000000), source = Source.BACKUP_FILE)
+        val res = insert(raw("VM-HDFCBK-S", "Rs 100 debited", 1733650000000, systemId = 900))
+        assertEquals(1, res.duplicates)
+        assertEquals(900L, store.threadMessages("HDFCBK").single().systemId)
+    }
+
+    @Test fun sameTextDifferentTimesAreKept() {
+        insert(raw("+919000000001", "ok", 1000), raw("+919000000001", "ok", 2000), raw("+919000000001", "ok", 2000, SmsType.SENT))
+        assertEquals(3, store.count())
+    }
+
+    @Test fun deletedMessagesDoNotComeBack() {
+        val r = raw("+919000000001", "delete me", 5000)
+        insert(r)
+        val id = store.threadMessages("9000000001").single().id
+        store.deleteMessages(listOf(id))
+        assertEquals(0, store.count())
+        val res = insert(r)
+        assertEquals(1, res.previouslyDeleted)
+        assertEquals(0, store.count())
+    }
+
+    @Test fun conversationsGroupAndCountUnread() {
+        insert(
+            raw("VM-HDFCBK-S", "Rs 100 debited from A/c XX1", 1000, read = false),
+            raw("AX-HDFCBK", "Your OTP is 482913", 2000, read = false),
+            raw("+919000000001", "hi", 3000, read = true),
+        )
+        val all = store.conversations(null)
+        assertEquals(listOf("9000000001", "HDFCBK"), all.map { it.threadKey })
+        assertEquals(2, all.first { it.threadKey == "HDFCBK" }.unread)
+        assertEquals(1, store.conversations(Category.OTP).size)
+        assertEquals("482913", store.conversations(Category.OTP).single().otp)
+        val unread = store.unreadCounts()
+        assertEquals(2, unread[null])
+        store.markThreadRead("HDFCBK")
+        assertEquals(0, store.unreadCounts()[null])
+    }
+
+    @Test fun searchFindsWordBeginnings() {
+        insert(raw("VM-HDFCBK-S", "Rs 100 debited from HDFC Bank account", 1000), raw("+919000000001", "dinner at 8?", 2000))
+        assertEquals(1, store.search("hdf").size)
+        assertEquals(1, store.search("dinner").size)
+        assertEquals(0, store.search("pizza").size)
+        assertEquals(0, store.search("  ").size)
+    }
+
+    @Test fun categoryRuleAndBlocking() {
+        insert(raw("+919000000001", "hello", 1000), raw("+919000000001", "Your OTP is 482913", 2000))
+        store.setThreadCategory("9000000001", Category.TRANSACTIONS)
+        val cats = store.threadMessages("9000000001").map { it.category }
+        assertEquals(listOf(Category.TRANSACTIONS, Category.OTP), cats)
+        store.setBlocked("9000000001", true)
+        assertTrue(store.threadMessages("9000000001").all { it.category == Category.SPAM })
+        assertEquals(listOf("9000000001"), store.blockedSenders())
+        store.setBlocked("9000000001", false)
+        assertEquals(listOf(Category.TRANSACTIONS, Category.OTP), store.threadMessages("9000000001").map { it.category })
+    }
+
+    // ---------- XML backup ----------
+
+    private val sampleBackup = """
+        <?xml version='1.0' encoding='UTF-8' standalone='yes' ?>
+        <smses count="4" backup_set="x" backup_date="1733650000000" type="full">
+          <sms protocol="0" address="+919000000001" date="1733650000123" type="1" subject="null" body="Line one&#10;Line two &amp; &lt;three&gt; &#55357;&#56832;" toa="null" sc_toa="null" service_center="null" read="1" status="-1" locked="0" date_sent="1733649999000" sub_id="2" readable_date="8 Dec 2024" contact_name="Ravi" />
+          <sms protocol="0" address="VM-HDFCBK-S" date="1733650000999" type="1" subject="null" body="Your OTP is 482913" read="0" status="-1" locked="0" date_sent="0" />
+          <sms protocol="0" address="+919000000001" date="1733650100000" type="2" body="Thanks!" read="1" />
+          <sms protocol="0" address="" date="1733650200000" type="3" body="draft" read="1" />
+          <mms date="1733650300000" msg_box="1" address="+919000000001"><parts><part ct="text/plain" text="pic" /></parts></mms>
+        </smses>
+    """.trimIndent()
+
+    @Test fun importsBackupFile() {
+        val s = Backup.importStream(store, ByteArrayInputStream(sampleBackup.toByteArray()))
+        assertNull(s.failure)
+        assertEquals(3, s.result.inserted)
+        assertEquals(1, s.skippedMms)
+        assertEquals(1, s.skippedOther)
+        val thread = store.threadMessages("9000000001")
+        assertEquals("Line one\nLine two & <three> 😀", thread[0].body)
+        assertEquals(1733650000123, thread[0].date)
+        assertEquals(2, thread[0].subId)
+        assertEquals(SmsType.SENT, thread[1].type)
+        assertEquals(Category.OTP, store.threadMessages("HDFCBK").single().category)
+        assertEquals(false, store.threadMessages("HDFCBK").single().read)
+    }
+
+    @Test fun importingSameFileTwiceAddsNothing() {
+        Backup.importStream(store, ByteArrayInputStream(sampleBackup.toByteArray()))
+        val second = Backup.importStream(store, ByteArrayInputStream(sampleBackup.toByteArray()))
+        assertEquals(0, second.result.inserted)
+        assertEquals(3, second.result.duplicates)
+        assertEquals(3, store.count())
+    }
+
+    @Test fun exportThenImportRoundTripsExactly() {
+        Backup.importStream(store, ByteArrayInputStream(sampleBackup.toByteArray()))
+        insert(raw("+919000000001", "Tabs\tand \"quotes\" 'single' \r\n end", 1733650400000))
+        val out = StringWriter()
+        SmsXml.writeHeader(out, store.count(), 0)
+        store.forEachMessage { SmsXml.writeSms(out, it, null) }
+        SmsXml.writeFooter(out)
+
+        val freshDb = LocalDb(ApplicationProvider.getApplicationContext(), null)
+        val fresh = MessageStore(freshDb)
+        val s = Backup.importStream(fresh, ByteArrayInputStream(out.toString().toByteArray(Charsets.UTF_8)))
+        assertNull(s.failure)
+        assertEquals(store.count(), fresh.count())
+        val before = mutableListOf<String>()
+        store.forEachMessage { before += "${it.address}|${it.date}|${it.type}|${it.body}|${it.read}|${it.subId}" }
+        val after = mutableListOf<String>()
+        fresh.forEachMessage { after += "${it.address}|${it.date}|${it.type}|${it.body}|${it.read}|${it.subId}" }
+        assertEquals(before.sorted(), after.sorted())
+        freshDb.close()
+    }
+
+    @Test fun damagedFileKeepsWhatWasRead() {
+        val broken = sampleBackup.substringBefore("<sms protocol=\"0\" address=\"+919000000001\" date=\"1733650100000\"") + "<sms address=\"x"
+        val s = Backup.importStream(store, ByteArrayInputStream(broken.toByteArray()))
+        assertNotNull(s.failure)
+        assertEquals(2, s.result.inserted)
+    }
+
+    @Test fun largeImportIsFast() {
+        val sb = StringBuilder("<?xml version='1.0' encoding='UTF-8' ?>\n<smses count=\"20000\">\n")
+        for (i in 0 until 20000) {
+            sb.append("<sms address=\"+9190000${(i % 300).toString().padStart(5, '0')}\" date=\"${1700000000000 + i}\" type=\"${if (i % 3 == 0) 2 else 1}\" body=\"Message number $i\" read=\"1\" />\n")
+        }
+        sb.append("</smses>")
+        val start = System.currentTimeMillis()
+        val s = Backup.importStream(store, ByteArrayInputStream(sb.toString().toByteArray()))
+        val ms = System.currentTimeMillis() - start
+        assertEquals(20000, s.result.inserted)
+        assertEquals(300, store.conversations(null).size)
+        println("Imported 20,000 messages in $ms ms")
+        assertTrue("import too slow: $ms ms", ms < 60_000)
+    }
+}
