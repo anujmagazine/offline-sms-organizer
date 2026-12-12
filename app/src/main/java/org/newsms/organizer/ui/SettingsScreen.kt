@@ -69,6 +69,7 @@ fun SettingsScreen(nav: NavModel) {
     }
     var backupFolder by remember { mutableStateOf(Graph.prefs.autoBackupFolder) }
     var appLock by remember { mutableStateOf(Graph.prefs.appLock) }
+    var notifyNotDefault by remember { mutableStateOf(Graph.prefs.notifyWhenNotDefault) }
     var confirmRecategorize by remember { mutableStateOf(false) }
 
     val refresh: (Any?) -> Unit = { Graph.resumeTick.value++ }
@@ -199,6 +200,21 @@ fun SettingsScreen(nav: NavModel) {
                 }
                 Text(
                     "On Samsung, also: Settings › Battery › Background usage limits › Never sleeping apps › add Offline SMS Organizer.",
+                    style = MaterialTheme.typography.bodySmall,
+                )
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text("Notify even when not the default SMS app", fontWeight = FontWeight.Medium)
+                        Text(
+                            "Shows new messages and the unread count on the app icon. " +
+                                "Your default SMS app may notify too.",
+                            style = MaterialTheme.typography.bodySmall,
+                        )
+                    }
+                    Switch(checked = notifyNotDefault, onCheckedChange = { notifyNotDefault = it; Graph.prefs.notifyWhenNotDefault = it })
+                }
+                Text(
+                    "Unread count on the icon: Settings › Notifications › Advanced settings › App icon badges › Show number.",
                     style = MaterialTheme.typography.bodySmall,
                 )
                 OutlinedButton(onClick = {

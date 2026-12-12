@@ -313,6 +313,23 @@ class MessageStore(private val helper: LocalDb) {
         db.rawQuery("SELECT * FROM messages WHERE thread_key = ? ORDER BY date ASC, id ASC", arrayOf(threadKey))
             .use { c -> buildList { while (c.moveToNext()) add(c.toMsg()) } }
 
+    fun maxId(): Long = db.rawQuery("SELECT IFNULL(MAX(id), 0) FROM messages", null).use { c -> c.moveToFirst(); c.getLong(0) }
+
+    /** Conversations that got new unread incoming messages (not spam) with local id > [afterId] and date >= [since]. */
+    fun newUnreadThreads(afterId: Long, since: Long): List<String> =
+        db.rawQuery(
+            "SELECT thread_key FROM messages WHERE id > ? AND type = 1 AND read = 0 AND category != ? AND date >= ? " +
+                "GROUP BY thread_key ORDER BY MAX(date) ASC",
+            arrayOf(afterId.toString(), Category.SPAM.name, since.toString())
+        ).use { c -> buildList { while (c.moveToNext()) add(c.getString(0)) } }
+
+    /** Phone-database ids of unread incoming messages in a conversation. */
+    fun unreadSystemIds(threadKey: String): List<Long> =
+        db.rawQuery(
+            "SELECT system_id FROM messages WHERE thread_key = ? AND read = 0 AND type = 1 AND system_id IS NOT NULL",
+            arrayOf(threadKey)
+        ).use { c -> buildList { while (c.moveToNext()) add(c.getLong(0)) } }
+
     fun unreadIncoming(threadKey: String, limit: Int = 6): List<Msg> =
         db.rawQuery(
             "SELECT * FROM messages WHERE thread_key = ? AND read = 0 AND type = 1 ORDER BY date DESC LIMIT $limit",

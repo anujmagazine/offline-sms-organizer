@@ -139,12 +139,25 @@ class SmsDeliverReceiver : BroadcastReceiver() {
     }
 }
 
-/** New SMS while another app is the default: just copy it in (that app shows the notification). */
+/**
+ * New SMS while another app is the default: copy it in once that app has saved it,
+ * and notify if the user wants notifications in this mode.
+ */
 class SmsReceivedReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         if (intent.action != Telephony.Sms.Intents.SMS_RECEIVED_ACTION) return
         if (DefaultSms.isDefault(context)) return
-        Graph.requestSync()
+        if (!Graph.prefs.onboardingDone || !Graph.canReadSms()) return
+        val pending = goAsync()
+        Graph.scope.launch(Dispatchers.IO) {
+            try {
+                // Give the default app a moment to write the message to the phone's database.
+                kotlinx.coroutines.delay(2500)
+                runCatching { Sync.fromPhone(context, full = false) }
+            } finally {
+                pending.finish()
+            }
+        }
     }
 }
 

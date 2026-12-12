@@ -31,6 +31,11 @@ class Prefs(context: Context) {
         get() = sp.getString("last_backup_info", null)
         set(v) = sp.edit { putString("last_backup_info", v) }
 
+    /** Show notifications for new messages even while another app is the default SMS app. */
+    var notifyWhenNotDefault: Boolean
+        get() = sp.getBoolean("notify_when_not_default", true)
+        set(v) = sp.edit { putBoolean("notify_when_not_default", v) }
+
     var preferredSubId: Int
         get() = sp.getInt("preferred_sub_id", -1)
         set(v) = sp.edit { putInt("preferred_sub_id", v) }

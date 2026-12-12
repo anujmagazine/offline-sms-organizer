@@ -53,6 +53,15 @@ object Notifier {
 
     private fun notificationId(threadKey: String) = threadKey.hashCode()
 
+    /** Incoming-message notifications are posted with the conversation key as tag, so they can be found later. */
+    private const val ID_INCOMING = 1
+
+    /** Conversations that currently have a new-message notification showing. */
+    fun activeThreadKeys(context: Context): List<String> =
+        context.getSystemService(NotificationManager::class.java).activeNotifications
+            .filter { it.id == ID_INCOMING && it.tag != null }
+            .map { it.tag }
+
     private fun openThreadIntent(context: Context, threadKey: String): PendingIntent {
         val intent = Intent(context, MainActivity::class.java)
             .setAction("open_thread")
@@ -73,9 +82,9 @@ object Notifier {
     }
 
     @SuppressLint("MissingPermission")
-    private fun post(context: Context, id: Int, builder: NotificationCompat.Builder) {
+    private fun post(context: Context, id: Int, builder: NotificationCompat.Builder, tag: String? = null) {
         if (!Graph.hasPermission(Manifest.permission.POST_NOTIFICATIONS)) return
-        NotificationManagerCompat.from(context).notify(id, builder.build())
+        NotificationManagerCompat.from(context).notify(tag, id, builder.build())
     }
 
     /** Notification for unread messages in one conversation. */
@@ -99,7 +108,8 @@ object Notifier {
             .setStyle(NotificationCompat.BigTextStyle().bigText(text))
             .setWhen(latest.date)
             .setShowWhen(true)
-            .setNumber(msgs.size)
+            .setNumber(Graph.store.unreadIncoming(threadKey, limit = 999).size)
+            .setBadgeIconType(NotificationCompat.BADGE_ICON_SMALL)
             .setCategory(NotificationCompat.CATEGORY_MESSAGE)
             .setPriority(if (channel == CH_PROMOTIONS) NotificationCompat.PRIORITY_LOW else NotificationCompat.PRIORITY_HIGH)
             .setContentIntent(openThreadIntent(context, threadKey))
@@ -125,7 +135,7 @@ object Notifier {
             )
         }
         b.addAction(0, "Mark read", actionIntent(context, ACTION_MARK_READ, threadKey))
-        post(context, notificationId(threadKey), b)
+        post(context, ID_INCOMING, b, tag = threadKey)
     }
 
     fun showSendFailed(context: Context, threadKey: String, address: String) {
@@ -152,7 +162,7 @@ object Notifier {
     }
 
     fun cancel(context: Context, threadKey: String) {
-        NotificationManagerCompat.from(context).cancel(notificationId(threadKey))
+        NotificationManagerCompat.from(context).cancel(threadKey, ID_INCOMING)
     }
 
     fun copyOtp(context: Context, otp: String) {

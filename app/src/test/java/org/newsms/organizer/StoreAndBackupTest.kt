@@ -57,6 +57,29 @@ class StoreAndBackupTest {
         assertEquals(Category.PERSONAL, m.category)
     }
 
+    @Test fun findsNewUnreadThreadsForNotifications() {
+        val now = 1_800_000_000_000L
+        insert(raw("+919000000001", "old unread", now - 3_600_000, read = false, systemId = 1))
+        val before = store.maxId()
+        insert(
+            raw("+919000000001", "new unread", now, read = false, systemId = 2),
+            raw("VM-HDFCBK", "Your OTP is 482913. Do not share.", now, read = false, systemId = 3),
+            raw("+918888888888", "already read", now, read = true, systemId = 4),
+            raw("+917777777777", "sent by me", now, type = SmsType.SENT, read = false, systemId = 5),
+            raw("+916666666666", "too old to notify", now - 3_600_000, read = false, systemId = 6),
+        )
+        insert(raw("+919999999999", "blocked sender", now, read = false, systemId = 7))
+        store.setBlocked("9999999999", true) // re-sorts the conversation into Spam
+
+        val threads = store.newUnreadThreads(before, since = now - 60_000)
+        assertEquals(setOf("9000000001", "HDFCBK"), threads.toSet())
+        assertEquals(listOf(1L, 2L), store.unreadSystemIds("9000000001").sorted())
+
+        store.markThreadRead("9000000001")
+        assertTrue(store.unreadSystemIds("9000000001").isEmpty())
+        assertEquals(listOf("HDFCBK"), store.newUnreadThreads(before, since = now - 60_000))
+    }
+
     @Test fun duplicatesAreSkipped() {
         val r = raw("VM-HDFCBK-S", "Rs 100 debited from A/c XX1234", 1733650000000)
         assertEquals(1, insert(r).inserted)

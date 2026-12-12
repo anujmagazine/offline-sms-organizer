@@ -8,6 +8,7 @@ import kotlinx.coroutines.withContext
 import org.newsms.organizer.Graph
 import org.newsms.organizer.data.InsertResult
 import org.newsms.organizer.data.Source
+import org.newsms.organizer.notify.Notifier
 
 data class ImportSummary(
     val read: Int = 0,
@@ -43,6 +44,7 @@ object Sync {
             val store = Graph.store
             val prefs = Graph.prefs
             val after = if (full) 0L else prefs.lastSyncedSystemId
+            val localMaxBefore = store.maxId()
             val total = PhoneSms.count(context, after)
             val rules = store.rules()
             var read = 0
@@ -58,7 +60,31 @@ object Sync {
                 if (read % 5000 < batch.size) store.notifyChanged()
             }
             store.notifyChanged()
+            if (!full) runCatching { previewNotifications(context, localMaxBefore) }
             ImportSummary(read = read, result = result, errors = errors, skippedOther = (total - read - errors).coerceAtLeast(0))
         }
+    }
+
+    /**
+     * While another app is the default SMS app, that app owns the phone's notifications.
+     * If the user asked for it, also show ours (with the unread badge), and clear ours once
+     * the message has been read in the other app.
+     */
+    private fun previewNotifications(context: Context, localMaxBefore: Long) {
+        if (!Graph.prefs.onboardingDone || DefaultSms.isDefault(context)) return
+        val store = Graph.store
+        for (threadKey in Notifier.activeThreadKeys(context)) {
+            val unread = store.unreadSystemIds(threadKey)
+            if (unread.isEmpty()) continue
+            if (PhoneSms.stillUnread(context, unread).isEmpty()) {
+                store.markThreadRead(threadKey)
+                Notifier.cancel(context, threadKey)
+                store.notifyChanged()
+            }
+        }
+        if (!Graph.prefs.notifyWhenNotDefault) return
+        // Only recent messages: never flood notifications after a long gap.
+        val since = System.currentTimeMillis() - 30 * 60_000L
+        store.newUnreadThreads(localMaxBefore, since).takeLast(8).forEach { Notifier.showIncoming(context, it) }
     }
 }

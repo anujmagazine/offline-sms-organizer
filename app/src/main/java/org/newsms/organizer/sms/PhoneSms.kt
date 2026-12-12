@@ -115,6 +115,20 @@ object PhoneSms {
         }
     }
 
+    /** Of [systemIds], the ones still unread in the phone's database. Read-only. */
+    fun stillUnread(context: Context, systemIds: List<Long>): Set<Long> {
+        val out = HashSet<Long>()
+        for (chunk in systemIds.chunked(300)) {
+            runCatching {
+                context.contentResolver.query(
+                    Telephony.Sms.CONTENT_URI, arrayOf(Telephony.Sms._ID),
+                    "${Telephony.Sms._ID} IN (${chunk.joinToString(",")}) AND ${Telephony.Sms.READ} = 0", null, null
+                )?.use { c -> while (c.moveToNext()) out += c.getLong(0) }
+            }
+        }
+        return out
+    }
+
     fun markRead(context: Context, systemIds: List<Long>) {
         for (chunk in systemIds.chunked(300)) {
             runCatching {
