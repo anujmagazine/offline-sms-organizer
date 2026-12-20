@@ -3,7 +3,7 @@
 A private SMS app for Android. It keeps all your messages on your phone, has no internet access,
 and sorts messages into **Personal, Transactions, OTP, Promotions and Spam**.
 
-The installable file is `release/OfflineSmsOrganizer-0.4.0.apk`.
+The installable file is `OfflineSmsOrganizer-<version>.apk` (see the README to build it).
 
 ---
 
@@ -26,13 +26,13 @@ Offline SMS Organizer only reads your messages during migration, so this is just
    This turns on Developer options.
 2. **Settings › Developer options › USB debugging**: turn it on.
 3. Connect the phone to the PC with a USB cable and tap **Allow** on the phone.
-4. On the PC, run:
+4. On the PC, in the folder with the APK, run (`adb` comes with the Android SDK Platform-Tools):
    ```
-   C:\dev\android-sdk\platform-tools\adb.exe install -r release\OfflineSmsOrganizer-0.4.0.apk
+   adb install -r OfflineSmsOrganizer-<version>.apk
    ```
 
 ### Option B: copy the APK file to the phone
-1. Copy `OfflineSmsOrganizer-0.4.0.apk` to the phone (USB, Google Drive, or WhatsApp to yourself).
+1. Copy the `OfflineSmsOrganizer-<version>.apk` file to the phone (USB, Google Drive, or WhatsApp to yourself).
 2. If Samsung blocks the install: **Settings › Security and privacy › Auto Blocker**: turn it off.
    You can turn it back on after installing.
 3. Tap the file and allow "Install unknown apps" for the app you opened it from.
