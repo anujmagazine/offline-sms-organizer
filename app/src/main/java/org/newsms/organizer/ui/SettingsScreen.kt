@@ -30,6 +30,7 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
@@ -38,6 +39,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -45,6 +47,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.newsms.organizer.BuildConfig
 import org.newsms.organizer.Graph
@@ -70,6 +73,11 @@ fun SettingsScreen(nav: NavModel) {
     var backupFolder by remember { mutableStateOf(Graph.prefs.autoBackupFolder) }
     var appLock by remember { mutableStateOf(Graph.prefs.appLock) }
     var notifyNotDefault by remember { mutableStateOf(Graph.prefs.notifyWhenNotDefault) }
+    var billReminders by remember { mutableStateOf(Graph.prefs.billReminders) }
+    var otpDays by remember { mutableStateOf(Graph.prefs.otpArchiveDays) }
+    var pendingOtpDays by remember { mutableStateOf<Int?>(null) }
+    val archivedCount by rememberQuery(initial = 0) { Graph.store.archivedCount() }
+    val scope = rememberCoroutineScope()
     var confirmRecategorize by remember { mutableStateOf(false) }
 
     val refresh: (Any?) -> Unit = { Graph.resumeTick.value++ }
@@ -222,6 +230,25 @@ fun SettingsScreen(nav: NavModel) {
                 }) { Text("Notification categories") }
             }
 
+            Section("Money") {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text("Bill reminders", fontWeight = FontWeight.Medium)
+                        Text(
+                            "Reminds you around 9 am when a bill from your SMS is due within 3 days, and again on the due day.",
+                            style = MaterialTheme.typography.bodySmall,
+                        )
+                    }
+                    Switch(checked = billReminders, onCheckedChange = {
+                        billReminders = it
+                        Graph.prefs.billReminders = it
+                        if (it) org.newsms.organizer.notify.BillReminders.schedule(context)
+                        else org.newsms.organizer.notify.BillReminders.cancel(context)
+                    })
+                }
+                OutlinedButton(onClick = { nav.push(Screen.Money) }) { Text("Open spending and bills") }
+            }
+
             Section("Privacy") {
                 val canLock = remember {
                     BiometricManager.from(context).canAuthenticate(
@@ -238,6 +265,33 @@ fun SettingsScreen(nav: NavModel) {
                         )
                     }
                     Switch(checked = appLock, enabled = canLock, onCheckedChange = { appLock = it; Graph.prefs.appLock = it })
+                }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text("Archive old OTPs", fontWeight = FontWeight.Medium)
+                        Text(
+                            if (otpDays > 0) "OTP messages older than ${daysLabel(otpDays)} move to Archived OTPs. Nothing is deleted."
+                            else "Move old OTP messages out of your inbox. Nothing is deleted.",
+                            style = MaterialTheme.typography.bodySmall,
+                        )
+                    }
+                    Switch(checked = otpDays > 0, onCheckedChange = { on ->
+                        if (on) pendingOtpDays = 7 else { otpDays = 0; Graph.prefs.otpArchiveDays = 0 }
+                    })
+                }
+                if (otpDays > 0) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        listOf(1, 3, 7, 30).forEach { d ->
+                            FilterChip(
+                                selected = otpDays == d,
+                                onClick = { if (d != otpDays) pendingOtpDays = d },
+                                label = { Text(daysLabel(d)) },
+                            )
+                        }
+                    }
+                }
+                if (otpDays > 0 || archivedCount > 0) {
+                    OutlinedButton(onClick = { nav.push(Screen.ArchivedOtps) }) { Text("Archived OTPs ($archivedCount)") }
                 }
                 Text(
                     "This app has no internet permission, so it cannot send your messages anywhere. " +
@@ -259,6 +313,32 @@ fun SettingsScreen(nav: NavModel) {
                 )
             }
         }
+    }
+
+    pendingOtpDays?.let { d ->
+        val n by produceState<Int?>(null, d) {
+            value = withContext(Dispatchers.IO) { Graph.store.countArchivableOtps(System.currentTimeMillis() - d * 86_400_000L) }
+        }
+        AlertDialog(
+            onDismissRequest = { pendingOtpDays = null },
+            title = { Text("Archive OTPs older than ${daysLabel(d)}?") },
+            text = {
+                Text(
+                    (n?.let { "$it OTP message${if (it == 1) "" else "s"} will be archived now" } ?: "Counting…") +
+                        ", and newer ones as they get older.\n\nNothing is deleted. They stay in your phone's SMS storage " +
+                        "and in backups, and you can restore them any time from Archived OTPs."
+                )
+            },
+            confirmButton = {
+                TextButton(enabled = n != null, onClick = {
+                    pendingOtpDays = null
+                    otpDays = d
+                    Graph.prefs.otpArchiveDays = d
+                    scope.launch(Dispatchers.IO) { Graph.archiveOldOtps() }
+                }) { Text("Archive") }
+            },
+            dismissButton = { TextButton(onClick = { pendingOtpDays = null }) { Text("Cancel") } },
+        )
     }
 
     if (confirmRecategorize) {
@@ -330,3 +410,5 @@ val OnboardingPermissions = arrayOf(
     Manifest.permission.READ_PHONE_STATE,
     Manifest.permission.POST_NOTIFICATIONS,
 )
+
+fun daysLabel(d: Int) = if (d == 1) "1 day" else "$d days"

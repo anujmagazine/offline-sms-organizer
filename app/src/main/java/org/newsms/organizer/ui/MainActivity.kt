@@ -44,6 +44,8 @@ sealed class Screen {
     data class NewMessage(val address: String = "", val body: String = "") : Screen()
     data object Settings : Screen()
     data object Blocked : Screen()
+    data object Money : Screen()
+    data object ArchivedOtps : Screen()
 }
 
 class NavModel : ViewModel() {
@@ -103,6 +105,11 @@ class MainActivity : FragmentActivity() {
 
     private fun handleIntent(intent: Intent?) {
         if (intent == null || !Graph.prefs.onboardingDone) return
+        if (intent.getBooleanExtra(EXTRA_OPEN_MONEY, false)) {
+            nav.reset(Screen.Home)
+            nav.push(Screen.Money)
+            return
+        }
         intent.getStringExtra(EXTRA_THREAD)?.let {
             nav.reset(Screen.Home)
             nav.push(Screen.Thread(it))
@@ -134,6 +141,7 @@ class MainActivity : FragmentActivity() {
 
     companion object {
         const val EXTRA_THREAD = "thread_key"
+        const val EXTRA_OPEN_MONEY = "open_money"
     }
 }
 
@@ -148,6 +156,8 @@ fun AppRoot(nav: NavModel) {
         is Screen.NewMessage -> NewMessageScreen(nav, s.address, s.body)
         Screen.Settings -> SettingsScreen(nav)
         Screen.Blocked -> BlockedScreen(nav)
+        Screen.Money -> MoneyScreen(nav)
+        Screen.ArchivedOtps -> ArchivedOtpsScreen(nav)
     }
 }
 

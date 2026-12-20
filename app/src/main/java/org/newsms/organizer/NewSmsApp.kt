@@ -18,7 +18,9 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 import org.newsms.organizer.data.LocalDb
 import org.newsms.organizer.data.MessageStore
+import org.newsms.organizer.data.MoneyStore
 import org.newsms.organizer.data.Prefs
+import org.newsms.organizer.notify.BillReminders
 import org.newsms.organizer.notify.Notifier
 import org.newsms.organizer.sms.Sync
 
@@ -27,6 +29,12 @@ class NewSmsApp : Application() {
         super.onCreate()
         Graph.init(this)
         Notifier.createChannels(this)
+        if (Graph.prefs.billReminders) BillReminders.schedule(this)
+        // Read new bank messages for the Money screen in the background.
+        Graph.scope.launch(Dispatchers.IO) {
+            runCatching { Graph.money.indexNew() }
+            runCatching { Graph.archiveOldOtps() }
+        }
         // Pick up messages written to the phone's SMS database by other apps while we're running.
         contentResolver.registerContentObserver(
             Telephony.Sms.CONTENT_URI, true,
@@ -42,6 +50,7 @@ object Graph {
     lateinit var app: Context; private set
     lateinit var store: MessageStore; private set
     lateinit var prefs: Prefs; private set
+    lateinit var money: MoneyStore; private set
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
     /** Bumped when the app comes to the foreground, so screens re-check permissions and default-app status. */
@@ -51,7 +60,9 @@ object Graph {
 
     fun init(context: Context) {
         app = context.applicationContext
-        store = MessageStore(LocalDb(app))
+        val db = LocalDb(app)
+        store = MessageStore(db)
+        money = MoneyStore(db)
         prefs = Prefs(app)
     }
 
@@ -59,6 +70,15 @@ object Graph {
         ContextCompat.checkSelfPermission(app, permission) == PackageManager.PERMISSION_GRANTED
 
     fun canReadSms() = hasPermission(Manifest.permission.READ_SMS)
+
+    /** Archives old OTPs if you turned that on. Only hides them in this app; nothing is deleted. */
+    fun archiveOldOtps(): Int {
+        val days = prefs.otpArchiveDays
+        if (days <= 0) return 0
+        val n = store.archiveOldOtps(System.currentTimeMillis() - days * 86_400_000L)
+        if (n > 0) store.notifyChanged()
+        return n
+    }
 
     /** Copies new phone messages into the app, shortly after changes settle. */
     fun requestSync() {

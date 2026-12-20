@@ -6,6 +6,9 @@ A private, offline SMS app for Android. It's a replacement for Microsoft SMS Org
 - Sorts messages into Personal, Transactions, OTP, Promotions and Spam using offline rules
   (including India's DLT sender suffixes -P/-S/-T/-G)
 - One-tap OTP copy from the notification, the OTP tab or the message
+- **Money:** monthly spending and income from bank SMS, upcoming bills with due dates, and bill reminders,
+  all worked out on the phone
+- Optional archiving of old OTPs (hidden, never deleted, restorable)
 - Full-text search, dual SIM, block senders, fingerprint app lock
 - XML backup and restore, compatible with "SMS Backup & Restore", plus optional weekly automatic backups
 - **No internet permission.** Android itself guarantees the app can't send data anywhere.
@@ -28,11 +31,11 @@ Without it, release builds are signed with the debug key.
 
 | Package | What's in it |
 |---|---|
-| `core` | Pure Kotlin: sender addresses, OTP extraction, categorizer |
+| `core` | Pure Kotlin: sender addresses, OTP extraction, categorizer, bank/bill SMS parser |
 | `data` | SQLite database (FTS4 search), sender rules, preferences |
 | `sms` | Phone SMS database access, sync, sending/receiving, receivers |
 | `backup` | XML import/export, weekly backup worker |
-| `notify` | Notification channels and actions (Copy OTP, Reply, Mark read) |
+| `notify` | Notification channels and actions (Copy OTP, Reply, Mark read), bill reminders |
 | `ui` | Jetpack Compose screens |
 
 The phone's SMS database (Android's Telephony provider) stays the master copy. The app's own database adds
@@ -40,4 +43,5 @@ categories, OTPs, search, sender choices, and messages imported from backup file
 
 ## Known limitations
 
-MMS (pictures/group messages) and RCS aren't supported. Bill reminders and spending insights are planned.
+MMS (pictures/group messages) and RCS aren't supported. Spending totals are approximate: they depend on the
+bank sending an SMS in a recognised format.

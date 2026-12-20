@@ -266,7 +266,7 @@ class MessageStore(private val helper: LocalDb) {
 
     /** Conversations, newest first. [filter] null = all except spam. */
     fun conversations(filter: Category?): List<Conversation> {
-        val where = if (filter == null) "category != 'SPAM'" else "category = ?"
+        val where = (if (filter == null) "category != 'SPAM'" else "category = ?") + " AND archived != 1"
         val args = if (filter == null) null else arrayOf(filter.name)
         return db.rawQuery(
             "SELECT thread_key, address, body, MAX(date) AS d, type, category, otp, " +
@@ -298,7 +298,7 @@ class MessageStore(private val helper: LocalDb) {
     fun unreadCounts(): Map<Category?, Int> {
         val map = HashMap<Category?, Int>()
         db.rawQuery(
-            "SELECT category, COUNT(*) FROM messages WHERE read = 0 AND type = 1 GROUP BY category", null
+            "SELECT category, COUNT(*) FROM messages WHERE read = 0 AND type = 1 AND archived != 1 GROUP BY category", null
         ).use { c ->
             while (c.moveToNext()) {
                 val cat = Category.fromName(c.getString(0)) ?: continue
@@ -310,7 +310,7 @@ class MessageStore(private val helper: LocalDb) {
     }
 
     fun threadMessages(threadKey: String): List<Msg> =
-        db.rawQuery("SELECT * FROM messages WHERE thread_key = ? ORDER BY date ASC, id ASC", arrayOf(threadKey))
+        db.rawQuery("SELECT * FROM messages WHERE thread_key = ? AND archived != 1 ORDER BY date ASC, id ASC", arrayOf(threadKey))
             .use { c -> buildList { while (c.moveToNext()) add(c.toMsg()) } }
 
     fun maxId(): Long = db.rawQuery("SELECT IFNULL(MAX(id), 0) FROM messages", null).use { c -> c.moveToFirst(); c.getLong(0) }
@@ -332,7 +332,7 @@ class MessageStore(private val helper: LocalDb) {
 
     fun unreadIncoming(threadKey: String, limit: Int = 6): List<Msg> =
         db.rawQuery(
-            "SELECT * FROM messages WHERE thread_key = ? AND read = 0 AND type = 1 ORDER BY date DESC LIMIT $limit",
+            "SELECT * FROM messages WHERE thread_key = ? AND read = 0 AND type = 1 AND archived != 1 ORDER BY date DESC LIMIT $limit",
             arrayOf(threadKey)
         ).use { c -> buildList { while (c.moveToNext()) add(c.toMsg()) }.reversed() }
 
@@ -348,10 +348,40 @@ class MessageStore(private val helper: LocalDb) {
         val match = tokens.joinToString(" ") { "$it*" }
         return db.rawQuery(
             "SELECT m.* FROM messages m JOIN messages_fts f ON f.docid = m.id " +
-                "WHERE messages_fts MATCH ? ORDER BY m.date DESC LIMIT $limit",
+                "WHERE messages_fts MATCH ? AND m.archived != 1 ORDER BY m.date DESC LIMIT $limit",
             arrayOf(match)
         ).use { c -> buildList { while (c.moveToNext()) add(c.toMsg()) } }
     }
+
+    // ---------- Archive (OTPs only; never deletes) ----------
+
+    private val archivable = "category = '${Category.OTP.name}' AND archived = 0 AND date < ?"
+
+    /** How many OTP messages older than [before] (epoch millis) would be archived. */
+    fun countArchivableOtps(before: Long): Int =
+        db.rawQuery("SELECT COUNT(*) FROM messages WHERE $archivable", arrayOf(before.toString()))
+            .use { c -> c.moveToFirst(); c.getInt(0) }
+
+    /** Archives OTP messages older than [before]. Messages you restored earlier are left alone. Returns how many. */
+    fun archiveOldOtps(before: Long): Int =
+        db.update("messages", ContentValues().apply { put("archived", 1) }, archivable, arrayOf(before.toString()))
+
+    fun archivedCount(): Int =
+        db.rawQuery("SELECT COUNT(*) FROM messages WHERE archived = 1", null).use { c -> c.moveToFirst(); c.getInt(0) }
+
+    fun archivedMessages(limit: Int = 1000): List<Msg> =
+        db.rawQuery("SELECT * FROM messages WHERE archived = 1 ORDER BY date DESC LIMIT $limit", null)
+            .use { c -> buildList { while (c.moveToNext()) add(c.toMsg()) } }
+
+    /** Brings messages back. They won't be archived automatically again. */
+    fun restore(ids: List<Long>) {
+        for (chunk in ids.chunked(500)) {
+            db.execSQL("UPDATE messages SET archived = 2 WHERE archived = 1 AND id IN (${chunk.joinToString(",")})")
+        }
+    }
+
+    fun restoreAll(): Int =
+        db.update("messages", ContentValues().apply { put("archived", 2) }, "archived = 1", null)
 
     fun count(): Int = db.rawQuery("SELECT COUNT(*) FROM messages", null).use { c -> c.moveToFirst(); c.getInt(0) }
 

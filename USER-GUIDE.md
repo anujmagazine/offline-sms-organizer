@@ -3,7 +3,7 @@
 A private SMS app for Android. It keeps all your messages on your phone, has no internet access,
 and sorts messages into **Personal, Transactions, OTP, Promotions and Spam**.
 
-The installable file is `release/OfflineSmsOrganizer-0.2.0.apk`.
+The installable file is `release/OfflineSmsOrganizer-0.4.0.apk`.
 
 ---
 
@@ -28,11 +28,11 @@ Offline SMS Organizer only reads your messages during migration, so this is just
 3. Connect the phone to the PC with a USB cable and tap **Allow** on the phone.
 4. On the PC, run:
    ```
-   C:\dev\android-sdk\platform-tools\adb.exe install -r release\OfflineSmsOrganizer-0.2.0.apk
+   C:\dev\android-sdk\platform-tools\adb.exe install -r release\OfflineSmsOrganizer-0.4.0.apk
    ```
 
 ### Option B: copy the APK file to the phone
-1. Copy `OfflineSmsOrganizer-0.2.0.apk` to the phone (USB, Google Drive, or WhatsApp to yourself).
+1. Copy `OfflineSmsOrganizer-0.4.0.apk` to the phone (USB, Google Drive, or WhatsApp to yourself).
 2. If Samsung blocks the install: **Settings › Security and privacy › Auto Blocker**: turn it off.
    You can turn it back on after installing.
 3. Tap the file and allow "Install unknown apps" for the app you opened it from.
@@ -108,6 +108,23 @@ Messages received or sent with Offline SMS Organizer are stored in Android's sha
 - **Delete:** long-press a message, or **⋮ › Delete conversation**. The app always asks first.
 - **Dual SIM:** choose the SIM above the message box. Your choice is remembered.
 - **App lock:** Settings › Privacy › App lock (fingerprint or screen lock).
+- **Archive old OTPs:** Settings › Privacy › Archive old OTPs. Choose 1, 3, 7 or 30 days; the app shows how many
+  will be archived and asks first. Archived OTPs leave your tabs, unread counts and search, but **nothing is deleted**:
+  they stay in the phone's SMS storage and in backups. **Archived OTPs** lists them, with **Restore** and **Restore all**.
+  A restored OTP is never archived again automatically.
+
+### Money: spending and bills
+Tap **₹** at the top of the home screen. The Transactions tab also shows this month's total.
+- **Spent and received this month**, worked out from bank and card SMS in your Transactions tab. Use ‹ › to see other months.
+- **Bills to pay:** credit card statements, electricity, mobile, broadband and similar bills with a due date.
+  Tap **Mark paid** when you've paid. Bills disappear by themselves when the biller sends a "payment received" SMS.
+- **Where it went** (top places) and **By account** (card or account ending).
+- **A wrong entry?** Tap it › **Not a transaction**, and it's left out of the totals.
+- **Reminders:** around 9 am when a bill is 3 days or less away, and again on the due day.
+  Turn them off in Settings › Money.
+- It's approximate: some payments send no SMS. When one payment sends two SMS, they're counted once.
+  Paying your credit card bill isn't counted as spending, because the card purchases already are.
+  Everything is worked out on the phone; nothing is sent anywhere.
 
 ---
 
@@ -141,7 +158,7 @@ You'd then need to restore from your backup file. Never share them or publish th
 
 ---
 
-## 8. What works and what doesn't (version 0.1.0)
+## 8. What works and what doesn't (version 0.4.0)
 
 **Built and tested on this PC (automated tests):**
 - Copying messages, skipping duplicates, keeping exact timestamps, skipping messages you deleted
@@ -159,6 +176,14 @@ and installing an update without losing data or the default-app setting. No cras
 Samsung battery behaviour, contact names, and Indian sender IDs with dashes (like "VM-HDFCBK-S").
 The emulator removes the dashes, but the automated tests cover them.
 
+**Money screen (0.3.0):** reading amounts, accounts, merchants and due dates is covered by automated tests on
+common Indian bank, card and biller SMS formats. On the emulator, spending totals, bills, Mark paid and the 9 am
+reminder all worked. Bank SMS formats vary, so tell us about any that are missed or wrong.
+
+**Archive old OTPs (0.4.0):** automated tests check that only OTPs older than the limit are archived, that
+they're hidden from tabs, counts and search but still stored and still exported, and that restored OTPs stay restored.
+On the emulator: the confirmation count, archiving, the phone's SMS storage keeping the message, and Restore all worked.
+
 Note: for the "Phone" permission, Android says "make and manage phone calls". The app uses it only to tell your SIM cards
 apart. It never makes calls.
 
@@ -166,5 +191,4 @@ apart. It never makes calls.
 - **MMS** (pictures, group messages): can't be downloaded or sent yet.
 - **RCS chat** (Google Messages' "chat" mode): Android gives other apps no access to it.
 - Microsoft's server features: live train/flight status, cloud spam lists, names for unknown numbers.
-- Bill reminders and spending summaries: planned for a later version.
 - Importing backup files adds messages to this app only. It doesn't write them back into the phone's SMS storage.

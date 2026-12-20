@@ -70,13 +70,40 @@ class LocalDb(context: Context, name: String? = "new_sms.db") :
         )
         // Messages you deleted, so a later re-scan or re-import does not bring them back.
         db.execSQL("CREATE TABLE deleted_keys (dedup_key TEXT PRIMARY KEY)")
+        createMoneyTables(db)
+        addArchive(db)
+    }
+
+    /**
+     * Version 3: archived flag. 0 = normal, 1 = archived (hidden from tabs and search, never deleted),
+     * 2 = restored by you, so automatic archiving leaves it alone.
+     */
+    private fun addArchive(db: SQLiteDatabase) {
+        db.execSQL("ALTER TABLE messages ADD COLUMN archived INTEGER NOT NULL DEFAULT 0")
+        db.execSQL("CREATE INDEX IF NOT EXISTS idx_cat_archived_date ON messages(category, archived, date)")
+    }
+
+    /** Version 2: money details read from bank SMS, plus your bill choices (paid / hidden). */
+    private fun createMoneyTables(db: SQLiteDatabase) {
+        db.execSQL(
+            "CREATE TABLE IF NOT EXISTS money (message_id INTEGER PRIMARY KEY, kind INTEGER NOT NULL, amount INTEGER, " +
+                "account TEXT, channel TEXT, merchant TEXT, bill_type TEXT, due_day INTEGER)"
+        )
+        db.execSQL("CREATE INDEX IF NOT EXISTS idx_money_kind ON money(kind)")
+        db.execSQL(
+            "CREATE TABLE IF NOT EXISTS money_user (message_id INTEGER PRIMARY KEY, paid INTEGER NOT NULL DEFAULT 0, " +
+                "ignored INTEGER NOT NULL DEFAULT 0, reminded INTEGER NOT NULL DEFAULT 0)"
+        )
+        db.execSQL("CREATE TABLE IF NOT EXISTS money_meta (k TEXT PRIMARY KEY, v INTEGER NOT NULL)")
     }
 
     override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
-        // Version 1 is the first schema. Add non-destructive migrations here.
+        // Only ever add; never drop or rewrite message data.
+        if (oldVersion < 2) createMoneyTables(db)
+        if (oldVersion < 3) addArchive(db)
     }
 
     companion object {
-        const val VERSION = 1
+        const val VERSION = 3
     }
 }

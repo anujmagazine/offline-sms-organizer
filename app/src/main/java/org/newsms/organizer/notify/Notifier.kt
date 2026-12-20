@@ -23,6 +23,8 @@ import org.newsms.organizer.Graph
 import org.newsms.organizer.R
 import org.newsms.organizer.core.Address
 import org.newsms.organizer.core.Category
+import org.newsms.organizer.core.MoneyBill
+import org.newsms.organizer.core.MoneyMath
 import org.newsms.organizer.sms.ContactNames
 import org.newsms.organizer.sms.SmsActions
 import org.newsms.organizer.ui.MainActivity
@@ -33,6 +35,8 @@ object Notifier {
     private const val CH_TRANSACTIONS = "transactions"
     private const val CH_PROMOTIONS = "promotions"
     private const val CH_GENERAL = "general"
+    private const val CH_BILLS = "bills"
+    private const val ID_BILL = 2
     const val KEY_REPLY = "reply_text"
 
     fun createChannels(context: Context) {
@@ -47,6 +51,9 @@ object Notifier {
                 NotificationChannel(CH_TRANSACTIONS, "Transactions & updates", NotificationManager.IMPORTANCE_DEFAULT),
                 NotificationChannel(CH_PROMOTIONS, "Promotions", NotificationManager.IMPORTANCE_LOW),
                 NotificationChannel(CH_GENERAL, "App alerts", NotificationManager.IMPORTANCE_DEFAULT),
+                NotificationChannel(CH_BILLS, "Bill reminders", NotificationManager.IMPORTANCE_DEFAULT).apply {
+                    description = "Bills due within 3 days"
+                },
             )
         )
     }
@@ -138,6 +145,37 @@ object Notifier {
         post(context, ID_INCOMING, b, tag = threadKey)
     }
 
+    fun showBillReminder(context: Context, bill: MoneyBill, todayEpochDay: Long) {
+        val from = ContactNames.display(context, bill.address)
+        val amount = bill.amountPaise?.let { MoneyMath.format(it) }
+        val open = PendingIntent.getActivity(
+            context, 1,
+            Intent(context, MainActivity::class.java).setAction("open_money").putExtra(MainActivity.EXTRA_OPEN_MONEY, true)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+        )
+        val paid = PendingIntent.getBroadcast(
+            context, 0,
+            Intent(context, NotificationActionReceiver::class.java).setAction(ACTION_BILL_PAID)
+                .setData(Uri.parse("newsms://bill/${bill.messageId}")).putExtra("message_id", bill.messageId),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+        )
+        val b = NotificationCompat.Builder(context, CH_BILLS)
+            .setSmallIcon(R.drawable.ic_stat_message)
+            .setContentTitle("${bill.billType} bill ${MoneyMath.dueText(bill.dueEpochDay, todayEpochDay)}")
+            .setContentText(listOfNotNull(amount, from).joinToString(" · "))
+            .setCategory(NotificationCompat.CATEGORY_REMINDER)
+            .setContentIntent(open)
+            .setAutoCancel(true)
+            .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
+            .addAction(0, "Mark paid", paid)
+        post(context, ID_BILL, b, tag = "bill:${bill.messageId}")
+    }
+
+    fun cancelBill(context: Context, messageId: Long) {
+        NotificationManagerCompat.from(context).cancel("bill:$messageId", ID_BILL)
+    }
+
     fun showSendFailed(context: Context, threadKey: String, address: String) {
         val b = NotificationCompat.Builder(context, CH_GENERAL)
             .setSmallIcon(R.drawable.ic_stat_message)
@@ -178,10 +216,26 @@ object Notifier {
     const val ACTION_COPY_OTP = "copy_otp"
     const val ACTION_REPLY = "reply"
     const val ACTION_MARK_READ = "mark_read"
+    const val ACTION_BILL_PAID = "bill_paid"
 }
 
 class NotificationActionReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
+        if (intent.action == Notifier.ACTION_BILL_PAID) {
+            val id = intent.getLongExtra("message_id", -1)
+            if (id < 0) return
+            val pending = goAsync()
+            Graph.scope.launch(Dispatchers.IO) {
+                try {
+                    Graph.money.markPaid(id)
+                    Notifier.cancelBill(context, id)
+                    Graph.store.notifyChanged()
+                } finally {
+                    pending.finish()
+                }
+            }
+            return
+        }
         val threadKey = intent.getStringExtra("thread_key") ?: return
         when (intent.action) {
             Notifier.ACTION_COPY_OTP -> {

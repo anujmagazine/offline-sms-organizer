@@ -80,6 +80,72 @@ class StoreAndBackupTest {
         assertEquals(listOf("HDFCBK"), store.newUnreadThreads(before, since = now - 60_000))
     }
 
+    @Test fun moneySummaryAndBillsFromStoredMessages() {
+        val money = org.newsms.organizer.data.MoneyStore(db)
+        val zone = java.time.ZoneId.systemDefault()
+        val today = java.time.LocalDate.of(2026, 12, 10)
+        fun at(d: Int, h: Int = 10) = today.withDayOfMonth(d).atTime(h, 0).atZone(zone).toInstant().toEpochMilli()
+        insert(
+            raw("VM-HDFCBK", "Rs.500.00 debited from A/c XX1234 on 03-12-26 to VPA swiggy@icici (UPI Ref No 1). Avl Bal Rs 9,500", at(3), read = false, systemId = 1),
+            raw("VM-HDFCBK", "Your A/c XX1234 is credited with INR 85,000.00 on 01-12-2026 by NEFT from ACME LTD. Avl Bal INR 95,000", at(1), systemId = 2),
+            raw("VK-AIRTEL", "Your Airtel postpaid bill of Rs.799 is generated. Pay by 20/12/2026 to avoid late fee.", at(5), systemId = 3),
+            raw("VM-BESCOM", "Your BESCOM electricity bill of Rs 1,234 is due on 15-12-2026.", at(4), systemId = 4),
+            raw("VM-BESCOM", "Thank you for your payment of Rs 1,234 towards BESCOM account 9000000015.", at(6), systemId = 5),
+            raw("+919000000001", "I paid Rs 300 for the cab", at(5), systemId = 6),
+            raw("VM-HDFCBK", "Rs 250 spent on card XX4321 at UBER INDIA on 07-12-26", at(7), systemId = 7),
+        )
+        money.indexNew()
+        val start = at(1, 0); val end = today.plusMonths(1).withDayOfMonth(1).atStartOfDay(zone).toInstant().toEpochMilli()
+
+        val s = money.summary(start, end)
+        assertEquals(75_000L, s.spentPaise)       // 500 + 250, not the friend's message
+        assertEquals(8_500_000L, s.receivedPaise)
+
+        val bills = money.openBills(today.toEpochDay())
+        assertEquals(listOf("AIRTEL"), bills.map { it.threadKey }) // BESCOM was paid (biller confirmed)
+
+        money.markPaid(bills.single().messageId)
+        assertTrue(money.openBills(today.toEpochDay()).isEmpty())
+
+        val uber = s.txns.first { it.merchant == "UBER INDIA" }
+        money.hide(uber.messageId)
+        assertEquals(50_000L, money.summary(start, end).spentPaise)
+
+        store.setThreadCategory("HDFCBK", Category.PERSONAL) // you moved the bank out of Transactions
+        assertEquals(0L, money.summary(start, end).spentPaise)
+        assertEquals(0, money.indexNew()) // nothing new to read
+    }
+
+    @Test fun oldOtpsAreArchivedNotDeleted() {
+        val day = 86_400_000L
+        val now = 1_800_000_000_000L
+        insert(
+            raw("VM-HDFCBK", "482913 is your OTP for login. Do not share it.", now - 10 * day, read = false, systemId = 1),
+            raw("VM-HDFCBK", "551177 is your OTP for payment. Do not share it.", now - 1 * day, read = false, systemId = 2),
+            raw("VM-HDFCBK", "Rs 500 debited from A/c XX1234 on 01-01-27", now - 10 * day, systemId = 3),
+            raw("+919000000001", "Old chat from a friend", now - 30 * day, systemId = 4),
+        )
+        val cutoff = now - 7 * day
+        assertEquals(1, store.countArchivableOtps(cutoff))
+        assertEquals(1, store.archiveOldOtps(cutoff))
+
+        // Hidden from the thread, the OTP tab, unread counts and search, but still stored.
+        assertEquals(listOf(3L, 2L), store.threadMessages("HDFCBK").map { it.systemId }) // oldest first
+        assertEquals(1, store.unreadCounts()[Category.OTP])
+        assertTrue(store.search("482913").isEmpty())
+        assertEquals(4, store.count())
+        assertEquals(listOf(1L), store.archivedMessages().map { it.systemId })
+        var exported = 0
+        store.forEachMessage { exported++ }
+        assertEquals(4, exported) // backups still include archived messages
+
+        // Restoring brings it back, and it is not archived again.
+        store.restore(store.archivedMessages().map { it.id })
+        assertEquals(0, store.archivedCount())
+        assertEquals(0, store.archiveOldOtps(cutoff))
+        assertEquals(3, store.threadMessages("HDFCBK").size)
+    }
+
     @Test fun duplicatesAreSkipped() {
         val r = raw("VM-HDFCBK-S", "Rs 100 debited from A/c XX1234", 1733650000000)
         assertEquals(1, insert(r).inserted)

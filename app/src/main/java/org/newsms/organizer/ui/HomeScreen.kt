@@ -1,5 +1,7 @@
 package org.newsms.organizer.ui
 
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
@@ -80,6 +82,9 @@ fun HomeScreen(nav: NavModel) {
             TopAppBar(
                 title = { Text("Messages") },
                 actions = {
+                    IconButton(onClick = { nav.push(Screen.Money) }) {
+                        Text("₹", style = MaterialTheme.typography.titleLarge, modifier = Modifier.semantics { contentDescription = "Money" })
+                    }
                     IconButton(onClick = { nav.push(Screen.Search) }) { Icon(Icons.Default.Search, "Search") }
                     IconButton(onClick = { nav.push(Screen.Settings) }) { Icon(Icons.Default.Settings, "Settings") }
                 },
@@ -128,6 +133,8 @@ fun HomeScreen(nav: NavModel) {
                     )
                 }
             }
+            if (canRead && filter == Category.TRANSACTIONS) MoneyHomeCard { nav.push(Screen.Money) }
+            if (canRead && filter == null) MoneyHomeCard(onlyWhenBillsDue = true) { nav.push(Screen.Money) }
             if (conversations.isEmpty()) {
                 Box(Modifier.fillMaxSize().padding(32.dp), contentAlignment = Alignment.Center) {
                     Text(

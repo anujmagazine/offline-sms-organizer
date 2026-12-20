@@ -121,6 +121,7 @@ object SmsActions {
                 store.notifyChanged()
                 if (msg.category != Category.SPAM) Notifier.showIncoming(context, msg.threadKey)
             }
+        runCatching { Graph.archiveOldOtps() }
     }
 }
 

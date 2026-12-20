@@ -61,6 +61,7 @@ object Sync {
             }
             store.notifyChanged()
             if (!full) runCatching { previewNotifications(context, localMaxBefore) }
+            runCatching { Graph.archiveOldOtps() }
             ImportSummary(read = read, result = result, errors = errors, skippedOther = (total - read - errors).coerceAtLeast(0))
         }
     }
