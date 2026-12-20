@@ -72,10 +72,21 @@ the same file more than once.
 
 ## 3. Back up your messages
 
-- **Settings › Backup & restore › Export backup now** saves one XML file. Choose where, then copy it to your PC.
-- **Weekly automatic backup**: turn it on and pick a folder. The app saves a new file there every week.
-- Backups use the "SMS Backup & Restore" format, so you can restore them into most SMS apps.
-- The app never uploads anything. Copy backup files off the phone yourself.
+- **Settings › Backup & restore › Export backup now** saves one backup file. Choose where, for example Google Drive.
+- **Weekly automatic backup**: turn it on and pick a folder on the phone. The app saves a new file there every week.
+  **Keep in the folder** (Last 2 / 4 / 8 / All) deletes older backups made by this app after each new one.
+  Other files in that folder are never touched.
+- **Password-protect backups** (recommended if backups go to Google Drive or a PC): backups are encrypted and
+  compressed, so nobody can read your OTPs and bank messages without the password. **Write the password down.
+  If you forget it, protected backups can't be opened; there is no reset.** Protected files end in `.osmsbackup`
+  and only this app can restore them.
+- Without protection, backups are plain XML in the "SMS Backup & Restore" format, which most SMS apps can restore,
+  and anyone with the file can read.
+- The app never uploads anything. To get weekly backups into Google Drive without lifting a finger, point a
+  folder-sync app (for example Autosync or FolderSync, set to **upload only**) at your weekly backup folder.
+- **Restoring** (new phone or after a reset): install the app, then **Import a backup file** and pick it. For a
+  protected backup you'll be asked for its password. On the same phone it opens without asking.
+- Picture messages and your app choices (moved or blocked senders, bills marked paid) aren't in backups yet.
 
 ---
 
@@ -158,7 +169,7 @@ You'd then need to restore from your backup file. Never share them or publish th
 
 ---
 
-## 8. What works and what doesn't (version 0.5.0)
+## 8. What works and what doesn't (version 0.6.0)
 
 **Built and tested on this PC (automated tests):**
 - Copying messages, skipping duplicates, keeping exact timestamps, skipping messages you deleted
@@ -197,6 +208,14 @@ notice over its radio, so a debug-only build handed it straight to the app (the 
 **Still to confirm on your Samsung with a real Indian carrier (Jio/Airtel/Vi):** a real picture message arriving.
 Not yet: sending or replying with pictures, or replying to group messages. Picture messages aren't included in XML
 backups (they stay in the phone's storage).
+
+**Password-protected backups and "keep the last N" (0.6.0):** encryption is AES-256-GCM with a key made from
+your password (PBKDF2, 310,000 rounds); the password itself is never stored. Weekly backups use a copy of the key
+locked in the phone's secure hardware. Automated tests cover wrong passwords and tampered, cut-off or reordered
+files. On the emulator: setting the password, a protected weekly backup (no readable text in the file), an
+independent script on the PC decrypting it with the password and rejecting a wrong one, restoring on the same phone
+without a password, restoring "as a new phone" with the password, a clear message for a wrong password, and
+"Last 2" removing only older backups while leaving other files in the folder alone.
 
 Note: for the "Phone" permission, Android says "make and manage phone calls". The app uses it only to tell your SIM cards
 apart. It never makes calls.

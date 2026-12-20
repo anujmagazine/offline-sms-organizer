@@ -71,6 +71,11 @@ fun SettingsScreen(nav: NavModel) {
         value = if (canRead) withContext(Dispatchers.IO) { runCatching { PhoneSms.count(context) }.getOrDefault(-1) } else -1
     }
     var backupFolder by remember { mutableStateOf(Graph.prefs.autoBackupFolder) }
+    var protectedBackups by remember { mutableStateOf(Graph.backupKey.isSet) }
+    var passwordDialog by remember { mutableStateOf<Boolean?>(null) } // false = set, true = change
+    var confirmUnprotect by remember { mutableStateOf(false) }
+    var passwordFor by remember { mutableStateOf<android.net.Uri?>(null) }
+    var keepBackups by remember { mutableStateOf(Graph.prefs.backupKeep) }
     var appLock by remember { mutableStateOf(Graph.prefs.appLock) }
     var notifyNotDefault by remember { mutableStateOf(Graph.prefs.notifyWhenNotDefault) }
     var billReminders by remember { mutableStateOf(Graph.prefs.billReminders) }
@@ -86,8 +91,15 @@ fun SettingsScreen(nav: NavModel) {
     val exportFile = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/xml")) { uri ->
         if (uri != null) Ops.run("Exporting backup") { p -> "Saved ${Backup.exportTo(context, uri, p)} messages to the backup file." }
     }
+    val exportProtected = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument(Backup.PROTECTED_MIME)) { uri ->
+        if (uri != null) Ops.run("Exporting backup") { p -> "Saved ${Backup.exportTo(context, uri, p)} messages to the password-protected backup file." }
+    }
     val importFile = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        if (uri != null) Ops.run("Importing backup file") { p -> Backup.importFrom(context, uri, p).describe() }
+        if (uri != null) scope.launch {
+            val ask = runCatching { Backup.needsPassword(context, uri) }.getOrDefault(false)
+            if (ask) passwordFor = uri
+            else Ops.run("Importing backup file") { p -> Backup.importFrom(context, uri, null, p).describe() }
+        }
     }
     val pickFolder = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
         if (uri != null) {
@@ -158,8 +170,27 @@ fun SettingsScreen(nav: NavModel) {
             }
 
             Section("Backup & restore") {
-                Text("Backups are XML files in the common \"SMS Backup & Restore\" format, so other SMS apps can restore them too.")
-                Button(enabled = op?.running != true, onClick = { exportFile.launch(Backup.suggestedFileName()) }) { Text("Export backup now") }
+                Text(
+                    if (protectedBackups) "Backups are password-protected (encrypted). Only this app can restore them, with your password."
+                    else "Backups are XML files in the common \"SMS Backup & Restore\" format, so other SMS apps can restore them too. " +
+                        "Anyone who gets the file can read it."
+                )
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text("Password-protect backups", fontWeight = FontWeight.Medium)
+                        Text(
+                            if (protectedBackups) "On · manual and weekly backups are encrypted" else "Off",
+                            style = MaterialTheme.typography.bodySmall,
+                        )
+                    }
+                    Switch(checked = protectedBackups, enabled = op?.running != true, onCheckedChange = { on ->
+                        if (on) passwordDialog = false else confirmUnprotect = true
+                    })
+                }
+                if (protectedBackups) TextButton(onClick = { passwordDialog = true }) { Text("Change backup password") }
+                Button(enabled = op?.running != true, onClick = {
+                    if (protectedBackups) exportProtected.launch(Backup.suggestedFileName(true)) else exportFile.launch(Backup.suggestedFileName(false))
+                }) { Text("Export backup now") }
                 OutlinedButton(enabled = op?.running != true, onClick = { importFile.launch(arrayOf("text/xml", "application/xml", "*/*")) }) {
                     Text("Import a backup file")
                 }
@@ -182,6 +213,24 @@ fun SettingsScreen(nav: NavModel) {
                             backupFolder = null
                         }
                     })
+                }
+                if (backupFolder != null) {
+                    Text("Keep in the folder", style = MaterialTheme.typography.bodyMedium)
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        listOf(2, 4, 8, 0).forEach { n ->
+                            FilterChip(
+                                selected = keepBackups == n,
+                                onClick = { keepBackups = n; Graph.prefs.backupKeep = n },
+                                label = { Text(if (n == 0) "All" else "Last $n") },
+                            )
+                        }
+                    }
+                    Text(
+                        if (keepBackups == 0) "Every weekly backup is kept."
+                        else "After each backup, older backup files made by this app are deleted from that folder, keeping the newest $keepBackups. " +
+                            "Other files in the folder are never touched.",
+                        style = MaterialTheme.typography.bodySmall,
+                    )
                 }
                 val last = Graph.prefs.lastBackupAt
                 if (last > 0) Text("Last backup: ${fullTime(last)} (${Graph.prefs.lastBackupInfo})", style = MaterialTheme.typography.bodySmall)
@@ -341,6 +390,45 @@ fun SettingsScreen(nav: NavModel) {
         )
     }
 
+    passwordDialog?.let { changing ->
+        SetBackupPasswordDialog(changing = changing, onDismiss = { passwordDialog = null }) { pw ->
+            passwordDialog = null
+            Ops.run(if (changing) "Changing backup password" else "Protecting backups") { _ ->
+                withContext(Dispatchers.IO) { try { Graph.backupKey.setPassword(pw) } finally { pw.fill(' ') } }
+                protectedBackups = true
+                if (changing) "Password changed. New backups use the new password; older ones keep the old one."
+                else "Backups are now password-protected. Keep the password somewhere safe."
+            }
+        }
+    }
+    if (confirmUnprotect) {
+        AlertDialog(
+            onDismissRequest = { confirmUnprotect = false },
+            title = { Text("Stop protecting backups?") },
+            text = {
+                Text(
+                    "New backups will be plain XML files that anyone with the file can read. " +
+                        "Backups you already made stay protected and still need the password to open."
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    confirmUnprotect = false
+                    Graph.backupKey.clear()
+                    protectedBackups = false
+                }) { Text("Turn off") }
+            },
+            dismissButton = { TextButton(onClick = { confirmUnprotect = false }) { Text("Keep protection") } },
+        )
+    }
+    passwordFor?.let { uri ->
+        EnterBackupPasswordDialog(onDismiss = { passwordFor = null }) { pw ->
+            passwordFor = null
+            Ops.run("Importing backup file") { p ->
+                try { Backup.importFrom(context, uri, pw, p).describe() } finally { pw.fill(' ') }
+            }
+        }
+    }
     if (confirmRecategorize) {
         AlertDialog(
             onDismissRequest = { confirmRecategorize = false },

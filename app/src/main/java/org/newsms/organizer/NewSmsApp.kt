@@ -51,6 +51,7 @@ object Graph {
     lateinit var store: MessageStore; private set
     lateinit var prefs: Prefs; private set
     lateinit var money: MoneyStore; private set
+    lateinit var backupKey: org.newsms.organizer.data.BackupKey; private set
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
     /** Bumped when the app comes to the foreground, so screens re-check permissions and default-app status. */
@@ -64,6 +65,7 @@ object Graph {
         store = MessageStore(db)
         money = MoneyStore(db)
         prefs = Prefs(app)
+        backupKey = org.newsms.organizer.data.BackupKey(app)
     }
 
     fun hasPermission(permission: String) =

@@ -296,6 +296,51 @@ class StoreAndBackupTest {
         freshDb.close()
     }
 
+    /** Same path the app uses for protected backups: XML → gzip → encrypt, and back. */
+    @Test fun protectedBackupRoundTripsAndNeedsThePassword() {
+        Backup.importStream(store, ByteArrayInputStream(sampleBackup.toByteArray()))
+        val params = org.newsms.organizer.core.BackupCrypto.newParams(10_000)
+        val key = org.newsms.organizer.core.BackupCrypto.deriveKey("my backup pw".toCharArray(), params)
+        val file = java.io.ByteArrayOutputStream()
+        java.io.OutputStreamWriter(java.util.zip.GZIPOutputStream(org.newsms.organizer.core.BackupCrypto.encrypt(file, key, params)), Charsets.UTF_8).use { w ->
+            SmsXml.writeHeader(w, store.count(), 0)
+            store.forEachMessage { SmsXml.writeSms(w, it, null) }
+            SmsXml.writeFooter(w)
+        }
+        val bytes = file.toByteArray()
+        assertTrue(!String(bytes, Charsets.ISO_8859_1).contains("smses"))
+
+        fun openWith(pw: String): java.io.InputStream {
+            val input = ByteArrayInputStream(bytes)
+            val header = org.newsms.organizer.core.BackupCrypto.readHeader(input)
+            val k = org.newsms.organizer.core.BackupCrypto.deriveKey(pw.toCharArray(), header.params)
+            return java.util.zip.GZIPInputStream(org.newsms.organizer.core.BackupCrypto.decrypt(input, k, header))
+        }
+        val freshDb = LocalDb(ApplicationProvider.getApplicationContext(), null)
+        val fresh = MessageStore(freshDb)
+        val s = Backup.importStream(fresh, openWith("my backup pw"))
+        assertNull(s.failure)
+        assertEquals(store.count(), fresh.count())
+        try { openWith("wrong pw"); org.junit.Assert.fail("wrong password accepted") }
+        catch (e: org.newsms.organizer.core.BackupPasswordException) { }
+        freshDb.close()
+    }
+
+    @Test fun keepsOnlyTheNewestBackupsAndNothingElse() {
+        val names = listOf(
+            "sms-backup-2026-11-29-0900.xml", "sms-backup-2026-12-06-0900.osmsbackup", "sms-backup-2026-12-13-0900.osmsbackup",
+            "sms-backup-2026-12-20-0900.osmsbackup", "sms-backup-2026-11-22-0900.xml",
+            "holiday-photos.jpg", "sms-backup-notes.txt", "sms-backup-2026-12-01-0900 (1).xml", "other-app-backup.zip",
+            "sms-backup-2026-12-01-0900.zip",
+        )
+        assertEquals( // the "(1)" copy is one of ours (Android adds it when a name is taken), so it counts too
+            setOf("sms-backup-2026-11-29-0900.xml", "sms-backup-2026-11-22-0900.xml", "sms-backup-2026-12-01-0900 (1).xml"),
+            Backup.oldBackupsToRemove(names, keep = 3),
+        )
+        assertTrue(Backup.oldBackupsToRemove(names, keep = 0).isEmpty()) // "All"
+        assertTrue(Backup.oldBackupsToRemove(names, keep = 8).isEmpty())
+    }
+
     @Test fun damagedFileKeepsWhatWasRead() {
         val broken = sampleBackup.substringBefore("<sms protocol=\"0\" address=\"+919000000001\" date=\"1733650100000\"") + "<sms address=\"x"
         val s = Backup.importStream(store, ByteArrayInputStream(broken.toByteArray()))

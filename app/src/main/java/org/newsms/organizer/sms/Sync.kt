@@ -19,6 +19,7 @@ data class ImportSummary(
     val failure: String? = null,
 ) {
     fun describe(): String = buildString {
+        if (failure != null && read == 0 && result.inserted == 0) return "Couldn't import: $failure."
         if (failure != null) append("Stopped early: $failure\n")
         append("Messages read: $read\n")
         append("Added: ${result.inserted}\n")

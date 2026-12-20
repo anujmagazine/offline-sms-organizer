@@ -32,6 +32,11 @@ class Prefs(context: Context) {
         get() = sp.getLong("last_backup_at", 0L)
         set(v) = sp.edit { putLong("last_backup_at", v) }
 
+    /** How many automatic backup files to keep in the backup folder (0 = keep all). */
+    var backupKeep: Int
+        get() = sp.getInt("backup_keep", 4)
+        set(v) = sp.edit { putInt("backup_keep", v) }
+
     var lastBackupInfo: String?
         get() = sp.getString("last_backup_info", null)
         set(v) = sp.edit { putString("last_backup_info", v) }
