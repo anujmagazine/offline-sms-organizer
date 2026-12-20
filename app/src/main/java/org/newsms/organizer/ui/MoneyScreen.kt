@@ -274,37 +274,31 @@ private fun TxnRow(txn: MoneyTxn, onClick: () -> Unit) {
     }
 }
 
-/** Small card for the Home screen: this month's spending and bills due soon. */
+/**
+ * Small reminder card for the Home screen. It appears only when a bill is due in the next 3 days,
+ * and never shows how much was spent: spending lives on the Money screen (the ₹ button).
+ */
 @Composable
-fun MoneyHomeCard(onlyWhenBillsDue: Boolean = false, onClick: () -> Unit) {
+fun BillsDueCard(onClick: () -> Unit) {
     val today = LocalDate.now().toEpochDay()
-    val month = YearMonth.now()
-    val info by rememberQuery(initial = null as Pair<Long, List<MoneyBill>>?) {
+    val bills by rememberQuery(initial = emptyList<MoneyBill>()) {
         Graph.money.indexNew()
-        val (start, end) = monthRange(month)
-        Graph.money.summary(start, end).spentPaise to Graph.money.openBills(today)
+        Graph.money.openBills(today)
     }
-    val (spent, bills) = info ?: return
     val soon = bills.filter { it.dueEpochDay - today <= 3 }
-    if (onlyWhenBillsDue && soon.isEmpty()) return
+    if (soon.isEmpty()) return
     Card(
         Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp).clickable(onClick = onClick),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer),
     ) {
         Box(Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
-            Column {
-                Text("${monthName(month)}: ${MoneyMath.format(spent)} spent", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
-                Text(
-                    when {
-                        soon.size == 1 -> soon[0].let { "${it.billType} bill ${MoneyMath.dueText(it.dueEpochDay, today)}" + (it.amountPaise?.let { a -> " · ${MoneyMath.format(a)}" } ?: "") }
-                        soon.size > 1 -> "${soon.size} bills due in the next 3 days"
-                        bills.isNotEmpty() -> "${bills.size} upcoming bill${if (bills.size > 1) "s" else ""}"
-                        else -> "Tap to see spending and bills"
-                    },
-                    style = MaterialTheme.typography.bodySmall,
-                    color = if (soon.isNotEmpty()) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSecondaryContainer,
-                )
-            }
+            Text(
+                if (soon.size == 1) soon[0].let { "${it.billType} bill ${MoneyMath.dueText(it.dueEpochDay, today)}" + (it.amountPaise?.let { a -> " · ${MoneyMath.format(a)}" } ?: "") }
+                else "${soon.size} bills due in the next 3 days",
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.error,
+            )
         }
     }
 }

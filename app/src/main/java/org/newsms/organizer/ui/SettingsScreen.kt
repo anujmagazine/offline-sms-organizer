@@ -109,7 +109,11 @@ fun SettingsScreen(nav: NavModel) {
             Graph.prefs.autoBackupFolder = uri.toString()
             backupFolder = uri.toString()
             Backup.scheduleWeekly(context)
-            Ops.run("Backing up to folder") { _ -> "Saved ${Backup.backupToFolder(context, uri)} messages. Weekly backups are on." }
+            Ops.run("Backing up to folder") { _ ->
+                val n = Backup.backupToFolder(context, uri)
+                if (n == 0) "Weekly backups are on. No backup was made yet because the app has no messages; import them first."
+                else "Saved $n messages. Weekly backups are on."
+            }
         }
     }
 

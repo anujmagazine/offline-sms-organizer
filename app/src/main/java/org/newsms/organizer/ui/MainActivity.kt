@@ -67,10 +67,10 @@ class MainActivity : FragmentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         if (nav.stack.isEmpty()) nav.reset(if (Graph.prefs.onboardingDone) Screen.Home else Screen.Onboarding)
-        if (savedInstanceState == null) {
-            locked = Graph.prefs.appLock
-            handleIntent(intent)
-        }
+        // Lock on a fresh start, and also when Android re-creates the screen after killing the app
+        // in the background (savedInstanceState is then non-null but nobody has unlocked yet).
+        locked = Graph.prefs.appLock && !unlockedInThisProcess
+        if (savedInstanceState == null) handleIntent(intent)
         setContent {
             AppTheme {
                 Surface(color = MaterialTheme.colorScheme.background) {
@@ -89,6 +89,7 @@ class MainActivity : FragmentActivity() {
         super.onStart()
         if (Graph.prefs.appLock && backgroundedAt > 0 && SystemClock.elapsedRealtime() - backgroundedAt > 30_000) {
             locked = true
+            unlockedInThisProcess = false
         }
     }
 
@@ -130,6 +131,7 @@ class MainActivity : FragmentActivity() {
         val prompt = BiometricPrompt(this, ContextCompat.getMainExecutor(this), object : BiometricPrompt.AuthenticationCallback() {
             override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult) {
                 locked = false
+                unlockedInThisProcess = true
             }
         })
         val info = BiometricPrompt.PromptInfo.Builder()
@@ -142,6 +144,9 @@ class MainActivity : FragmentActivity() {
     companion object {
         const val EXTRA_THREAD = "thread_key"
         const val EXTRA_OPEN_MONEY = "open_money"
+
+        /** Reset whenever the app process starts, so a re-created screen can't skip the lock. */
+        private var unlockedInThisProcess = false
     }
 }
 

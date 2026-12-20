@@ -125,7 +125,7 @@ Messages received or sent with Offline SMS Organizer are stored in Android's sha
   A restored OTP is never archived again automatically.
 
 ### Money: spending and bills
-Tap **₹** at the top of the home screen. The Transactions tab also shows this month's total.
+Tap **₹** at the top of the home screen. Totals are kept on this screen only, never on the home screen; the home screen just shows a reminder card when a bill is due in the next 3 days.
 - **Spent and received this month**, worked out from bank and card SMS in your Transactions tab. Use ‹ › to see other months.
 - **Bills to pay:** credit card statements, electricity, mobile, broadband and similar bills with a due date.
   Tap **Mark paid** when you've paid. Bills disappear by themselves when the biller sends a "payment received" SMS.
@@ -169,7 +169,7 @@ You'd then need to restore from your backup file. Never share them or publish th
 
 ---
 
-## 8. What works and what doesn't (version 0.6.0)
+## 8. What works and what doesn't (version 0.6.1)
 
 **Built and tested on this PC (automated tests):**
 - Copying messages, skipping duplicates, keeping exact timestamps, skipping messages you deleted

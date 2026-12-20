@@ -135,7 +135,7 @@ object Notifier {
         latest.otp?.let { otp ->
             b.addAction(0, "Copy $otp", actionIntent(context, ACTION_COPY_OTP, threadKey) { it.putExtra("otp", otp) })
         }
-        if (Address.canReply(latest.address)) {
+        if (Address.canReply(latest.address) && org.newsms.organizer.sms.DefaultSms.isDefault(context)) {
             val remoteInput = RemoteInput.Builder(KEY_REPLY).setLabel("Reply").build()
             b.addAction(
                 NotificationCompat.Action.Builder(0, "Reply", actionIntent(context, ACTION_REPLY, threadKey, mutable = true) {

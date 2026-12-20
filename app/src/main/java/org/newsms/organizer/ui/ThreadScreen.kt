@@ -296,7 +296,12 @@ private fun Composer(address: String, isDefault: Boolean, onMakeDefault: () -> U
                             onClick = {
                                 val body = text
                                 text = ""
-                                scope.launch { SmsActions.send(context, address, body, subId) }
+                                scope.launch {
+                                    if (SmsActions.send(context, address, body, subId) < 0) {
+                                        if (text.isEmpty()) text = body
+                                        context.toast("Couldn't send. Is this still your default SMS app?")
+                                    }
+                                }
                             },
                         ) { Icon(Icons.AutoMirrored.Filled.Send, "Send") }
                     }

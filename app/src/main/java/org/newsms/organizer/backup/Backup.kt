@@ -173,11 +173,19 @@ object Backup {
 
     /** Creates a new backup file inside the folder the user picked, then removes the oldest beyond the "keep" limit. */
     suspend fun backupToFolder(context: Context, treeUri: Uri): Int {
+        // Never write an empty backup (for example on a new phone before restoring): it would
+        // count towards "keep the last N" and push a good backup out of the folder.
+        if (Graph.store.smsCount() == 0) return 0
         val parent = DocumentsContract.buildDocumentUriUsingTree(treeUri, DocumentsContract.getTreeDocumentId(treeUri))
         val mime = if (isProtected) PROTECTED_MIME else "text/xml"
         val file = DocumentsContract.createDocument(context.contentResolver, parent, mime, suggestedFileName())
             ?: error("Could not create a file in the backup folder")
-        val n = exportTo(context, file)
+        val n = try {
+            exportTo(context, file)
+        } catch (e: Exception) {
+            runCatching { DocumentsContract.deleteDocument(context.contentResolver, file) } // don't leave a broken file behind
+            throw e
+        }
         runCatching { pruneFolder(context, treeUri, Graph.prefs.backupKeep, keepUri = file) }
         return n
     }

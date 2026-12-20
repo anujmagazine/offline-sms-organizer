@@ -133,8 +133,7 @@ fun HomeScreen(nav: NavModel) {
                     )
                 }
             }
-            if (canRead && filter == Category.TRANSACTIONS) MoneyHomeCard { nav.push(Screen.Money) }
-            if (canRead && filter == null) MoneyHomeCard(onlyWhenBillsDue = true) { nav.push(Screen.Money) }
+            if (canRead && (filter == null || filter == Category.TRANSACTIONS)) BillsDueCard { nav.push(Screen.Money) }
             if (conversations.isEmpty()) {
                 Box(Modifier.fillMaxSize().padding(32.dp), contentAlignment = Alignment.Center) {
                     Text(

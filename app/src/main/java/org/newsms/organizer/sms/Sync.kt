@@ -25,7 +25,7 @@ data class ImportSummary(
         append("Added: ${result.inserted}\n")
         append("Already in the app (skipped): ${result.duplicates}\n")
         if (result.previouslyDeleted > 0) append("Deleted earlier by you (skipped): ${result.previouslyDeleted}\n")
-        if (skippedMms > 0) append("Picture/group messages (MMS, not supported yet): $skippedMms\n")
+        if (skippedMms > 0) append("Picture/group messages (not stored in backup files): $skippedMms\n")
         if (skippedOther > 0) append("Drafts or incomplete entries skipped: $skippedOther\n")
         append("Errors: $errors")
     }

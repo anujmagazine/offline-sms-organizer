@@ -73,7 +73,7 @@
             </intent-filter>
         </receiver>
 
-        <!-- Default SMS app: MMS notifications (MMS download is not supported yet) -->
+        <!-- Default SMS app: picture and group message (MMS) notices; the message is then downloaded -->
         <receiver
             android:name=".sms.MmsWapPushReceiver"
             android:exported="true"
