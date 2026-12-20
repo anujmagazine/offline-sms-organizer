@@ -45,7 +45,9 @@ object Sync {
             val prefs = Graph.prefs
             val after = if (full) 0L else prefs.lastSyncedSystemId
             val localMaxBefore = store.maxId()
-            val total = PhoneSms.count(context, after)
+            val smsTotal = PhoneSms.count(context, after)
+            val mmsAfter = if (full) 0L else prefs.lastSyncedMmsId
+            val total = smsTotal + PhoneMms.count(context, mmsAfter)
             val rules = store.rules()
             var read = 0
             var result = InsertResult.EMPTY
@@ -59,10 +61,20 @@ object Sync {
                 progress(read, total)
                 if (read % 5000 < batch.size) store.notifyChanged()
             }
+            val smsRead = read
+            // Picture and group messages (MMS). Attachments stay in the phone's MMS storage.
+            var mmsMax = prefs.lastSyncedMmsId
+            val mmsErrors = PhoneMms.read(context, mmsAfter) { batch ->
+                result += store.insertAll(batch.map { store.buildMsg(it, Source.PHONE, rules[it.threadKey ?: org.newsms.organizer.core.Address.threadKey(it.address)]) })
+                read += batch.size
+                mmsMax = maxOf(mmsMax, batch.maxOf { it.mmsId ?: 0L })
+                prefs.lastSyncedMmsId = mmsMax
+                progress(read, total)
+            }
             store.notifyChanged()
             if (!full) runCatching { previewNotifications(context, localMaxBefore) }
             runCatching { Graph.archiveOldOtps() }
-            ImportSummary(read = read, result = result, errors = errors, skippedOther = (total - read - errors).coerceAtLeast(0))
+            ImportSummary(read = read, result = result, errors = errors + mmsErrors, skippedOther = (smsTotal - smsRead - errors).coerceAtLeast(0))
         }
     }
 

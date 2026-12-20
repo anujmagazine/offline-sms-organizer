@@ -69,22 +69,34 @@ object SmsActions {
     }
 
     suspend fun markThreadRead(context: Context, threadKey: String) = withContext(Dispatchers.IO) {
+        val mmsIds = Graph.store.unreadMmsIds(threadKey)
         val systemIds = Graph.store.markThreadRead(threadKey)
-        if (systemIds.isNotEmpty() && DefaultSms.isDefault(context)) PhoneSms.markRead(context, systemIds)
+        if (DefaultSms.isDefault(context)) {
+            if (systemIds.isNotEmpty()) PhoneSms.markRead(context, systemIds)
+            if (mmsIds.isNotEmpty()) PhoneMms.markRead(context, mmsIds)
+        }
         Notifier.cancel(context, threadKey)
         Graph.store.notifyChanged()
     }
 
     /** Deletes from the app, and from the phone too when this is the default SMS app. */
     suspend fun deleteMessages(context: Context, ids: List<Long>) = withContext(Dispatchers.IO) {
+        val mmsIds = Graph.store.mmsIdsFor(ids)
         val systemIds = Graph.store.deleteMessages(ids)
-        if (DefaultSms.isDefault(context)) PhoneSms.delete(context, systemIds)
+        if (DefaultSms.isDefault(context)) {
+            PhoneSms.delete(context, systemIds)
+            PhoneMms.delete(context, mmsIds)
+        }
         Graph.store.notifyChanged()
     }
 
     suspend fun deleteThread(context: Context, threadKey: String) = withContext(Dispatchers.IO) {
+        val mmsIds = Graph.store.mmsIdsForThread(threadKey)
         val systemIds = Graph.store.deleteThread(threadKey)
-        if (DefaultSms.isDefault(context)) PhoneSms.delete(context, systemIds)
+        if (DefaultSms.isDefault(context)) {
+            PhoneSms.delete(context, systemIds)
+            PhoneMms.delete(context, mmsIds)
+        }
         Notifier.cancel(context, threadKey)
         Graph.store.notifyChanged()
     }
@@ -162,11 +174,14 @@ class SmsReceivedReceiver : BroadcastReceiver() {
     }
 }
 
-/** MMS arrived. Downloading MMS is not supported yet, so tell the user. */
+/** The carrier says a picture or group message is waiting: download it (default SMS app only). */
 class MmsWapPushReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         if (!DefaultSms.isDefault(context)) return
-        Notifier.showMmsUnsupported(context)
+        val pending = goAsync()
+        Graph.scope.launch(Dispatchers.IO) {
+            try { MmsDownloader.onWapPush(context, intent) } finally { pending.finish() }
+        }
     }
 }
 

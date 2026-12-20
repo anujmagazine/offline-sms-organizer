@@ -34,14 +34,14 @@ class NewSmsApp : Application() {
         Graph.scope.launch(Dispatchers.IO) {
             runCatching { Graph.money.indexNew() }
             runCatching { Graph.archiveOldOtps() }
+            runCatching { org.newsms.organizer.sms.MmsDownloader.retryAll(this@NewSmsApp) }
         }
         // Pick up messages written to the phone's SMS database by other apps while we're running.
-        contentResolver.registerContentObserver(
-            Telephony.Sms.CONTENT_URI, true,
-            object : ContentObserver(Handler(Looper.getMainLooper())) {
-                override fun onChange(selfChange: Boolean) = Graph.requestSync()
-            }
-        )
+        val observer = object : ContentObserver(Handler(Looper.getMainLooper())) {
+            override fun onChange(selfChange: Boolean) = Graph.requestSync()
+        }
+        contentResolver.registerContentObserver(Telephony.Sms.CONTENT_URI, true, observer)
+        contentResolver.registerContentObserver(Telephony.Mms.CONTENT_URI, true, observer)
     }
 }
 

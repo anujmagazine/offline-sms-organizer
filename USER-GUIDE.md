@@ -153,12 +153,12 @@ You'd then need to restore from your backup file. Never share them or publish th
 | Message counts don't match | Settings › Messages on this phone › **Re-scan phone**. Drafts and messages you deleted in this app aren't counted. |
 | OTP notifications arrive late | Turn off battery optimization (Settings › Notifications & reliability) and add the app to **Never sleeping apps**. |
 | No notifications in Preview mode | Expected: your current default app shows them. Offline SMS Organizer notifies only once it's the default. |
-| Someone sent a picture or group message | MMS isn't supported yet. You'll get an alert; ask them to send a normal SMS, or switch back temporarily. |
+| A picture or group message doesn't arrive | Picture messages need **mobile data switched on** (they don't come over Wi-Fi). The app retries a few times; if it still fails you'll get a "Couldn't download a picture message" alert. Turn mobile data on and ask them to send it again. |
 | Can't reply to a bank/brand sender | Those senders (like VM-HDFCBK) can't receive SMS. That's normal. |
 
 ---
 
-## 8. What works and what doesn't (version 0.4.0)
+## 8. What works and what doesn't (version 0.5.0)
 
 **Built and tested on this PC (automated tests):**
 - Copying messages, skipping duplicates, keeping exact timestamps, skipping messages you deleted
@@ -184,11 +184,25 @@ reminder all worked. Bank SMS formats vary, so tell us about any that are missed
 they're hidden from tabs, counts and search but still stored and still exported, and that restored OTPs stay restored.
 On the emulator: the confirmation count, archiving, the phone's SMS storage keeping the message, and Restore all worked.
 
+**Picture and group messages (MMS), receiving only (0.5.0):** picture and group messages already on your phone
+are copied in and shown with their photos. Once this is your default SMS app, new ones are downloaded
+automatically, saved into the phone's own message storage, and notified. Tap a photo to open it full screen;
+videos, audio and contact cards open in another app. The app still has **no internet permission**: Android's own MMS
+service downloads them over your carrier's MMS connection.
+Tested: the MMS format reader has automated tests (including thousands of damaged inputs that must fail safely).
+On the emulator, with a fake carrier server on the PC, the full chain worked: carrier notice → Android download →
+saved in the phone's storage → "received" reply to the carrier → notification "📷 Photo · …" → group conversation
+with photo and sender names → tap opens the photo. One part was simulated: the emulator can't send the carrier's
+notice over its radio, so a debug-only build handed it straight to the app (the release app doesn't contain this).
+**Still to confirm on your Samsung with a real Indian carrier (Jio/Airtel/Vi):** a real picture message arriving.
+Not yet: sending or replying with pictures, or replying to group messages. Picture messages aren't included in XML
+backups (they stay in the phone's storage).
+
 Note: for the "Phone" permission, Android says "make and manage phone calls". The app uses it only to tell your SIM cards
 apart. It never makes calls.
 
 **Not supported yet / limited by Android:**
-- **MMS** (pictures, group messages): can't be downloaded or sent yet.
+- **Sending MMS** (pictures, group replies): not yet. Receiving works (see above).
 - **RCS chat** (Google Messages' "chat" mode): Android gives other apps no access to it.
 - Microsoft's server features: live train/flight status, cloud spam lists, names for unknown numbers.
 - Importing backup files adds messages to this app only. It doesn't write them back into the phone's SMS storage.

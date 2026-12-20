@@ -99,9 +99,11 @@ fun ThreadScreen(nav: NavModel, threadKey: String) {
                 },
                 title = {
                     Column {
-                        Text(name, maxLines = 1)
+                        Text(name, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, softWrap = false)
+                        val group = org.newsms.organizer.data.Attachments.isGroupAddress(address)
                         val sub = listOfNotNull(
-                            address.takeIf { it.trim() != name },
+                            if (group) "Group · ${address.split(',').count { it.isNotBlank() } + 1} people"
+                            else address.takeIf { it.trim() != name },
                             category?.label,
                             "Blocked".takeIf { rule?.blocked == true },
                         ).joinToString(" · ")
@@ -202,6 +204,10 @@ fun ThreadScreen(nav: NavModel, threadKey: String) {
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun Bubble(m: Msg, onLongPress: () -> Unit) {
+    val senderName = if (m.incoming && m.sender != null) {
+        val ctx = LocalContext.current
+        remember(m.sender) { ContactNames.display(ctx, m.sender) }
+    } else null
     val context = LocalContext.current
     val outgoing = !m.incoming
     val colors = MaterialTheme.colorScheme
@@ -218,7 +224,12 @@ private fun Bubble(m: Msg, onLongPress: () -> Unit) {
             modifier = Modifier.widthIn(max = 310.dp).combinedClickable(onClick = {}, onLongClick = onLongPress),
         ) {
             Column(Modifier.padding(horizontal = 14.dp, vertical = 9.dp)) {
-                Text(m.body, style = MaterialTheme.typography.bodyLarge)
+                if (senderName != null) {
+                    Text(senderName, style = MaterialTheme.typography.labelMedium, color = colors.primary,
+                        modifier = Modifier.padding(bottom = 2.dp))
+                }
+                if (m.mmsId != null) MmsAttachments(m.mmsId)
+                if (m.body.isNotEmpty() || m.mmsId == null) Text(m.body, style = MaterialTheme.typography.bodyLarge)
                 if (m.otp != null) {
                     FilledTonalButton(
                         onClick = { Notifier.copyOtp(context, m.otp) },
@@ -256,7 +267,8 @@ private fun Composer(address: String, isDefault: Boolean, onMakeDefault: () -> U
     Surface(tonalElevation = 3.dp, modifier = Modifier.navigationBarsPadding().imePadding()) {
         when {
             !Address.canReply(address) -> Text(
-                "This sender doesn't accept replies.",
+                if (org.newsms.organizer.data.Attachments.isGroupAddress(address)) "Replying to group messages isn't supported yet."
+                else "This sender doesn't accept replies.",
                 Modifier.fillMaxWidth().padding(16.dp), textAlign = TextAlign.Center,
                 style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
             )

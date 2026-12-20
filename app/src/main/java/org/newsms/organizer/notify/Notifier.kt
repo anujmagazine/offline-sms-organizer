@@ -107,11 +107,13 @@ object Notifier {
             Category.SPAM -> return
         }
         val title = if (latest.otp != null) "OTP ${latest.otp} · $name" else name
-        val text = if (msgs.size > 1) msgs.joinToString("\n") { it.body } else latest.body
+        fun line(m: org.newsms.organizer.data.Msg) =
+            (m.sender?.let { ContactNames.display(context, it) + ": " } ?: "") + m.displayText
+        val text = if (msgs.size > 1) msgs.joinToString("\n") { line(it) } else line(latest)
         val b = NotificationCompat.Builder(context, channel)
             .setSmallIcon(R.drawable.ic_stat_message)
             .setContentTitle(title)
-            .setContentText(latest.body)
+            .setContentText(line(latest))
             .setStyle(NotificationCompat.BigTextStyle().bigText(text))
             .setWhen(latest.date)
             .setShowWhen(true)
@@ -186,14 +188,17 @@ object Notifier {
         post(context, notificationId("failed:$threadKey"), b)
     }
 
-    fun showMmsUnsupported(context: Context) {
+    /** A picture message could not be downloaded after several tries. */
+    fun showMmsFailed(context: Context, sender: String?) {
+        val who = sender?.let { ContactNames.display(context, it) } ?: "someone"
         val b = NotificationCompat.Builder(context, CH_GENERAL)
             .setSmallIcon(R.drawable.ic_stat_message)
-            .setContentTitle("Picture or group message received")
-            .setContentText("Offline SMS Organizer can't download MMS yet. Ask the sender to send a normal SMS.")
+            .setContentTitle("Couldn't download a picture message")
+            .setContentText("From $who. Check mobile data is on, then ask them to send it again.")
             .setStyle(NotificationCompat.BigTextStyle().bigText(
-                "Offline SMS Organizer can't download MMS (picture or group messages) yet. " +
-                    "Ask the sender to send a normal SMS, or switch back to your previous SMS app to receive MMS."
+                "A picture or group message from $who couldn't be downloaded after several tries. " +
+                    "Picture messages need mobile data (they don't download over Wi-Fi only). " +
+                    "Turn mobile data on and ask them to send it again."
             ))
             .setAutoCancel(true)
         post(context, 7001, b)

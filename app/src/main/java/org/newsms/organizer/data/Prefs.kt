@@ -15,6 +15,11 @@ class Prefs(context: Context) {
         get() = sp.getLong("last_synced_system_id", 0L)
         set(v) = sp.edit { putLong("last_synced_system_id", v) }
 
+    /** Highest phone MMS id already copied into this app. */
+    var lastSyncedMmsId: Long
+        get() = sp.getLong("last_synced_mms_id", 0L)
+        set(v) = sp.edit { putLong("last_synced_mms_id", v) }
+
     var appLock: Boolean
         get() = sp.getBoolean("app_lock", false)
         set(v) = sp.edit { putBoolean("app_lock", v) }

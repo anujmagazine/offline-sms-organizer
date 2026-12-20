@@ -40,7 +40,7 @@ class MoneyStore(private val helper: LocalDb) {
         var total = 0
         while (true) {
             val rows = db.rawQuery(
-                "SELECT id, address, body, date FROM messages WHERE id > ? AND type = ? ORDER BY id LIMIT 1000",
+                "SELECT id, address, body, date FROM messages WHERE id > ? AND type = ? AND mms_id IS NULL ORDER BY id LIMIT 1000",
                 arrayOf(lastId.toString(), SmsType.INBOX.toString())
             ).use { c -> buildList { while (c.moveToNext()) add(Row(c.getLong(0), c.getString(1), c.getString(2), c.getLong(3))) } }
             if (rows.isEmpty()) break

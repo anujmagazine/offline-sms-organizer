@@ -25,9 +25,11 @@ class MessageStore(private val helper: LocalDb) {
     // ---------- Writing ----------
 
     fun buildMsg(raw: RawSms, source: Int, rule: SenderRule?): Msg {
-        val key = Address.threadKey(raw.address)
+        val key = raw.threadKey ?: Address.threadKey(raw.address)
         val incoming = raw.type == SmsType.INBOX
-        val result = Classifier.classify(raw.address, raw.body, incoming, rule)
+        val result = if (Attachments.isGroupAddress(raw.address) && !(rule?.blocked ?: false))
+            Classifier.Result(rule?.category ?: Category.PERSONAL, null) // group chats are people
+        else Classifier.classify(raw.address, raw.body, incoming, rule)
         return Msg(
             systemId = raw.systemId,
             address = raw.address,
@@ -41,6 +43,9 @@ class MessageStore(private val helper: LocalDb) {
             category = result.category,
             otp = result.otp,
             source = source,
+            mmsId = raw.mmsId,
+            attachments = raw.attachments,
+            sender = raw.sender,
         )
     }
 
@@ -55,7 +60,7 @@ class MessageStore(private val helper: LocalDb) {
         try {
             val insert = d.compileStatement(
                 "INSERT OR IGNORE INTO messages(system_id, address, thread_key, body, date, date_sent, type, read, " +
-                    "sub_id, category, otp, source, dedup_key) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)"
+                    "sub_id, category, otp, source, dedup_key, mms_id, attachments, sender) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)"
             )
             val isDeleted = d.compileStatement("SELECT COUNT(*) FROM deleted_keys WHERE dedup_key = ?")
             val backfill = d.compileStatement(
@@ -82,6 +87,9 @@ class MessageStore(private val helper: LocalDb) {
                 if (m.otp != null) insert.bindString(11, m.otp) else insert.bindNull(11)
                 insert.bindLong(12, m.source.toLong())
                 insert.bindString(13, key)
+                if (m.mmsId != null) insert.bindLong(14, m.mmsId) else insert.bindNull(14)
+                if (m.attachments != null) insert.bindString(15, m.attachments) else insert.bindNull(15)
+                if (m.sender != null) insert.bindString(16, m.sender) else insert.bindNull(16)
                 if (insert.executeInsert() == -1L) {
                     duplicates++
                     if (m.systemId != null) {
@@ -111,7 +119,58 @@ class MessageStore(private val helper: LocalDb) {
             if (c.moveToFirst()) c.getLong(0) else null
         }
 
-    fun dedupKey(m: Msg): String = Address.dedupKey(m.threadKey, m.date, m.incoming, m.body)
+    fun dedupKey(m: Msg): String =
+        Address.dedupKey(m.threadKey, m.date, m.incoming, if (m.mmsId != null) "mms:${m.mmsId}:${m.body}" else m.body)
+
+    fun messageByMmsId(mmsId: Long): Msg? =
+        db.rawQuery("SELECT * FROM messages WHERE mms_id = ?", arrayOf(mmsId.toString())).use { c ->
+            if (c.moveToFirst()) c.toMsg() else null
+        }
+
+    /** Phone MMS ids of unread incoming picture messages in a conversation. */
+    fun unreadMmsIds(threadKey: String): List<Long> =
+        db.rawQuery(
+            "SELECT mms_id FROM messages WHERE thread_key = ? AND read = 0 AND type = 1 AND mms_id IS NOT NULL",
+            arrayOf(threadKey)
+        ).use { c -> buildList { while (c.moveToNext()) add(c.getLong(0)) } }
+
+    fun mmsIdsFor(ids: List<Long>): List<Long> = ids.chunked(500).flatMap { chunk ->
+        db.rawQuery("SELECT mms_id FROM messages WHERE mms_id IS NOT NULL AND id IN (${chunk.joinToString(",")})", null)
+            .use { c -> buildList { while (c.moveToNext()) add(c.getLong(0)) } }
+    }
+
+    fun mmsIdsForThread(threadKey: String): List<Long> =
+        db.rawQuery("SELECT mms_id FROM messages WHERE mms_id IS NOT NULL AND thread_key = ?", arrayOf(threadKey))
+            .use { c -> buildList { while (c.moveToNext()) add(c.getLong(0)) } }
+
+    // ---------- Picture messages waiting to download ----------
+
+    fun pendingMms(location: String): MmsPending? =
+        db.rawQuery("SELECT location, tx_id, sender, sub_id, received, attempts, state FROM mms_pending WHERE location = ?", arrayOf(location))
+            .use { c -> if (c.moveToFirst()) MmsPending(c.getString(0), c.getString(1), c.getString(2), c.getInt(3), c.getLong(4), c.getInt(5), c.getInt(6)) else null }
+
+    fun savePendingMms(p: MmsPending) {
+        db.insertWithOnConflict("mms_pending", null, ContentValues().apply {
+            put("location", p.location); put("tx_id", p.txId); put("sender", p.sender); put("sub_id", p.subId)
+            put("received", p.received); put("attempts", p.attempts); put("state", p.state)
+        }, SQLiteDatabase.CONFLICT_REPLACE)
+    }
+
+    fun updatePendingMms(location: String, attempts: Int, state: Int) {
+        db.update("mms_pending", ContentValues().apply { put("attempts", attempts); put("state", state) }, "location = ?", arrayOf(location))
+    }
+
+    /** Downloads worth trying again: failed, or stuck for more than 10 minutes; at most 5 tries, within 7 days. */
+    fun retryableMms(now: Long = System.currentTimeMillis()): List<MmsPending> =
+        db.rawQuery(
+            "SELECT location, tx_id, sender, sub_id, received, attempts, state FROM mms_pending WHERE attempts < 5 AND received > ? AND " +
+                "(state IN (${MmsPending.WAITING}, ${MmsPending.FAILED}) OR (state = ${MmsPending.DOWNLOADING} AND received < ?))",
+            arrayOf((now - 7 * 86_400_000L).toString(), (now - 10 * 60_000L).toString())
+        ).use { c -> buildList { while (c.moveToNext()) add(MmsPending(c.getString(0), c.getString(1), c.getString(2), c.getInt(3), c.getLong(4), c.getInt(5), c.getInt(6))) } }
+
+    /** SMS only: picture messages aren't written to XML backups (they stay in the phone's MMS storage). */
+    fun smsCount(): Int =
+        db.rawQuery("SELECT COUNT(*) FROM messages WHERE mms_id IS NULL", null).use { c -> c.moveToFirst(); c.getInt(0) }
 
     fun updateType(id: Long, type: Int) {
         db.update("messages", ContentValues().apply { put("type", type) }, "id = ?", arrayOf(id.toString()))
@@ -270,7 +329,7 @@ class MessageStore(private val helper: LocalDb) {
         val args = if (filter == null) null else arrayOf(filter.name)
         return db.rawQuery(
             "SELECT thread_key, address, body, MAX(date) AS d, type, category, otp, " +
-                "SUM(CASE WHEN read = 0 AND type = 1 THEN 1 ELSE 0 END) AS unread, COUNT(*) AS cnt " +
+                "SUM(CASE WHEN read = 0 AND type = 1 THEN 1 ELSE 0 END) AS unread, COUNT(*) AS cnt, attachments " +
                 "FROM messages WHERE $where GROUP BY thread_key ORDER BY d DESC",
             args
         ).use { c ->
@@ -287,6 +346,7 @@ class MessageStore(private val helper: LocalDb) {
                             otp = c.getString(6),
                             unread = c.getInt(7),
                             count = c.getInt(8),
+                            attachments = c.getString(9),
                         )
                     )
                 }
@@ -425,6 +485,9 @@ class MessageStore(private val helper: LocalDb) {
             category = Category.fromName(getString(getColumnIndexOrThrow("category"))) ?: Category.PERSONAL,
             otp = getString(getColumnIndexOrThrow("otp")),
             source = getInt(getColumnIndexOrThrow("source")),
+            mmsId = getColumnIndex("mms_id").let { if (it < 0 || isNull(it)) null else getLong(it) },
+            attachments = getColumnIndex("attachments").let { if (it < 0) null else getString(it) },
+            sender = getColumnIndex("sender").let { if (it < 0) null else getString(it) },
         )
     }
 }

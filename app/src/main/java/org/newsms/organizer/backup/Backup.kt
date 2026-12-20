@@ -35,13 +35,14 @@ object Backup {
     suspend fun exportTo(context: Context, uri: Uri, progress: (Int, Int) -> Unit = { _, _ -> }): Int =
         withContext(Dispatchers.IO) {
             val store = Graph.store
-            val total = store.count()
+            val total = store.smsCount()
             var n = 0
             val stream = context.contentResolver.openOutputStream(uri, "wt")
                 ?: error("Could not open the file for writing")
             BufferedWriter(OutputStreamWriter(stream, Charsets.UTF_8), 64 * 1024).use { out ->
                 SmsXml.writeHeader(out, total, System.currentTimeMillis())
                 store.forEachMessage { m: Msg ->
+                    if (m.mmsId != null) return@forEachMessage // picture messages stay in the phone's MMS storage
                     SmsXml.writeSms(out, m, ContactNames.name(context, m.address))
                     n++
                     if (n % 500 == 0) progress(n, total)

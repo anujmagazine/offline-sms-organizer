@@ -146,6 +146,30 @@ class StoreAndBackupTest {
         assertEquals(3, store.threadMessages("HDFCBK").size)
     }
 
+    @Test fun pictureAndGroupMessagesAreStored() {
+        val t = 1_800_000_000_000L
+        val photo = RawSms(null, "+919000000001", "", t, t, SmsType.INBOX, false, -1, mmsId = 7, attachments = "image/jpeg")
+        val group = RawSms(null, "+919000000001, +919000000002", "Dinner at 8? Rs 500 each", t + 1000, t, SmsType.INBOX, false, -1,
+            mmsId = 8, attachments = "image/png,video/mp4", sender = "+919000000002", threadKey = "g:42")
+        assertEquals(2, insert(photo, group).inserted)
+        assertEquals(0, insert(photo, group).inserted) // a second sync adds nothing
+
+        // The photo joins the sender's normal conversation; the group gets its own.
+        val one = store.threadMessages("9000000001").single()
+        assertEquals(7L, one.mmsId)
+        assertEquals("📷 Photo", one.displayText)
+        val g = store.threadMessages("g:42").single()
+        assertTrue(g.isGroup)
+        assertEquals("+919000000002", g.sender)
+        assertEquals(Category.PERSONAL, g.category) // group chats are people, even with "Rs" in them
+        assertEquals("📷 Photo +1 · Dinner at 8? Rs 500 each", g.displayText)
+        assertEquals("image/png,video/mp4", store.conversations(Category.PERSONAL).first { it.threadKey == "g:42" }.attachments)
+        assertEquals(g.id, store.messageByMmsId(8)?.id)
+        assertEquals(listOf(8L), store.unreadMmsIds("g:42"))
+        assertEquals(listOf(7L), store.mmsIdsForThread("9000000001"))
+        assertEquals(0, store.smsCount()) // XML backups hold SMS only
+    }
+
     @Test fun duplicatesAreSkipped() {
         val r = raw("VM-HDFCBK-S", "Rs 100 debited from A/c XX1234", 1733650000000)
         assertEquals(1, insert(r).inserted)

@@ -72,6 +72,19 @@ class LocalDb(context: Context, name: String? = "new_sms.db") :
         db.execSQL("CREATE TABLE deleted_keys (dedup_key TEXT PRIMARY KEY)")
         createMoneyTables(db)
         addArchive(db)
+        addMms(db)
+    }
+
+    /** Version 4: picture/group messages (references into the phone's MMS storage; attachments stay there). */
+    private fun addMms(db: SQLiteDatabase) {
+        db.execSQL("ALTER TABLE messages ADD COLUMN mms_id INTEGER")
+        db.execSQL("ALTER TABLE messages ADD COLUMN attachments TEXT")
+        db.execSQL("ALTER TABLE messages ADD COLUMN sender TEXT")
+        db.execSQL("CREATE INDEX IF NOT EXISTS idx_mms_id ON messages(mms_id)")
+        db.execSQL(
+            "CREATE TABLE IF NOT EXISTS mms_pending (location TEXT PRIMARY KEY, tx_id TEXT, sender TEXT, sub_id INTEGER, " +
+                "received INTEGER NOT NULL, expiry INTEGER, attempts INTEGER NOT NULL DEFAULT 0, state INTEGER NOT NULL DEFAULT 0)"
+        )
     }
 
     /**
@@ -101,9 +114,10 @@ class LocalDb(context: Context, name: String? = "new_sms.db") :
         // Only ever add; never drop or rewrite message data.
         if (oldVersion < 2) createMoneyTables(db)
         if (oldVersion < 3) addArchive(db)
+        if (oldVersion < 4) addMms(db)
     }
 
     companion object {
-        const val VERSION = 3
+        const val VERSION = 4
     }
 }

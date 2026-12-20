@@ -176,7 +176,8 @@ fun ConversationRow(conv: Conversation, showOtpButton: Boolean, onClick: () -> U
                 style = MaterialTheme.typography.titleMedium,
             )
             Text(
-                (if (conv.type != SmsType.INBOX) "You: " else "") + conv.snippet.replace('\n', ' '),
+                (if (conv.type != SmsType.INBOX) "You: " else "") +
+                    org.newsms.organizer.data.Attachments.displayText(conv.snippet, conv.attachments).replace('\n', ' '),
                 maxLines = 2, overflow = TextOverflow.Ellipsis,
                 style = MaterialTheme.typography.bodyMedium,
                 color = if (bold) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,

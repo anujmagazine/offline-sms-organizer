@@ -33,8 +33,44 @@ data class Msg(
     val category: Category,
     val otp: String?,
     val source: Int,
+    /** Picture/group message: its id in the phone's MMS storage. Null for SMS. */
+    val mmsId: Long? = null,
+    /** Attachment content types, comma-separated, e.g. "image/jpeg,video/mp4". */
+    val attachments: String? = null,
+    /** Who sent it, for incoming group messages (address holds all participants). */
+    val sender: String? = null,
 ) {
     val incoming: Boolean get() = type == SmsType.INBOX
+    val isGroup: Boolean get() = Attachments.isGroupAddress(address)
+    /** Text to show in lists and notifications: the body, or a label like "📷 Photo". */
+    val displayText: String get() = Attachments.displayText(body, attachments)
+}
+
+object Attachments {
+    fun isGroupAddress(address: String) = address.contains(',')
+
+    fun label(types: String?): String? {
+        val list = types?.split(',')?.map { it.trim().lowercase() }?.filter { it.isNotEmpty() }.orEmpty()
+        if (list.isEmpty()) return null
+        val first = list.first()
+        val one = when {
+            first.startsWith("image/") -> "📷 Photo"
+            first.startsWith("video/") -> "🎥 Video"
+            first.startsWith("audio/") -> "🎵 Audio"
+            first.contains("vcard") -> "👤 Contact"
+            else -> "📎 Attachment"
+        }
+        return if (list.size > 1) "$one +${list.size - 1}" else one
+    }
+
+    fun displayText(body: String, types: String?): String {
+        val label = label(types)
+        return when {
+            label == null -> body
+            body.isBlank() -> label
+            else -> "$label · $body"
+        }
+    }
 }
 
 data class Conversation(
@@ -47,6 +83,7 @@ data class Conversation(
     val otp: String?,
     val unread: Int,
     val count: Int,
+    val attachments: String? = null,
 )
 
 /** A message as read from the phone or a backup file, before it is categorized. */
@@ -59,6 +96,11 @@ data class RawSms(
     val type: Int,
     val read: Boolean,
     val subId: Int,
+    val mmsId: Long? = null,
+    val attachments: String? = null,
+    val sender: String? = null,
+    /** Set for group messages ("g:<phone thread id>"); otherwise worked out from the address. */
+    val threadKey: String? = null,
 )
 
 data class InsertResult(val inserted: Int, val duplicates: Int, val previouslyDeleted: Int) {
@@ -67,6 +109,24 @@ data class InsertResult(val inserted: Int, val duplicates: Int, val previouslyDe
 
     companion object {
         val EMPTY = InsertResult(0, 0, 0)
+    }
+}
+
+/** A picture message the carrier announced, and where its download stands. */
+data class MmsPending(
+    val location: String,
+    val txId: String?,
+    val sender: String?,
+    val subId: Int,
+    val received: Long,
+    val attempts: Int,
+    val state: Int,
+) {
+    companion object {
+        const val WAITING = 0
+        const val DOWNLOADING = 1
+        const val FAILED = 2
+        const val DONE = 3
     }
 }
 

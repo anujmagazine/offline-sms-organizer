@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Private files shared only with the system MMS service (downloads) or a viewer app (attachments). -->
+<paths>
+    <cache-path name="shared" path="shared/" />
+    <cache-path name="mms" path="mms/" />
+</paths>

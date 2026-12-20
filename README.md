@@ -9,6 +9,7 @@ A private, offline SMS app for Android. It's a replacement for Microsoft SMS Org
 - **Money:** monthly spending and income from bank SMS, upcoming bills with due dates, and bill reminders,
   all worked out on the phone
 - Optional archiving of old OTPs (hidden, never deleted, restorable)
+- Receives picture and group messages (MMS) with photos, downloaded by Android itself (the app still has no internet access)
 - Full-text search, dual SIM, block senders, fingerprint app lock
 - XML backup and restore, compatible with "SMS Backup & Restore", plus optional weekly automatic backups
 - **No internet permission.** Android itself guarantees the app can't send data anywhere.
@@ -43,5 +44,5 @@ categories, OTPs, search, sender choices, and messages imported from backup file
 
 ## Known limitations
 
-MMS (pictures/group messages) and RCS aren't supported. Spending totals are approximate: they depend on the
+MMS (pictures and group messages) can be received but not sent yet. RCS isn't available to third-party apps. Spending totals are approximate: they depend on the
 bank sending an SMS in a recognised format.

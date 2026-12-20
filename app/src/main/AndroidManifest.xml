@@ -110,11 +110,24 @@
         </service>
 
         <receiver
+            android:name=".sms.MmsDownloadedReceiver"
+            android:exported="false" />
+
+        <receiver
             android:name=".sms.SendStatusReceiver"
             android:exported="false" />
 
         <receiver
             android:name=".notify.NotificationActionReceiver"
             android:exported="false" />
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="${applicationId}.files"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/file_paths" />
+        </provider>
     </application>
 </manifest>

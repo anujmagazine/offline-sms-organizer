@@ -73,8 +73,12 @@ object ContactNames {
         return name
     }
 
-    fun display(context: Context, address: String): String =
-        name(context, address) ?: if (Address.isPhoneNumber(address)) address.trim() else Address.threadKey(address)
+    fun display(context: Context, address: String): String {
+        if (org.newsms.organizer.data.Attachments.isGroupAddress(address)) {
+            return address.split(',').map { it.trim() }.filter { it.isNotEmpty() }.joinToString(", ") { display(context, it) }
+        }
+        return name(context, address) ?: if (Address.isPhoneNumber(address)) address.trim() else Address.threadKey(address)
+    }
 
     fun clear() = cache.clear()
 }
