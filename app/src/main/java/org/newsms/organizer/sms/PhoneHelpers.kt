@@ -56,9 +56,11 @@ object Sims {
     /** SmsManager for a SIM; falls back to the phone's default SMS SIM, then the first active SIM. */
     fun smsManager(context: Context, subId: Int): SmsManager {
         val base = context.getSystemService(SmsManager::class.java)
-        var id = subId
+        // The remembered SIM may have been taken out since; sending on it would always fail.
+        val active = list(context)
+        var id = if (active.isNotEmpty() && active.none { it.subId == subId }) -1 else subId
         if (id < 0) id = SubscriptionManager.getDefaultSmsSubscriptionId()
-        if (id < 0) id = list(context).firstOrNull()?.subId ?: -1
+        if (id < 0) id = active.firstOrNull()?.subId ?: -1
         return if (id >= 0) base.createForSubscriptionId(id) else base
     }
 }

@@ -70,6 +70,12 @@ fun SettingsScreen(nav: NavModel) {
     val phoneCount by produceState(-1, tick, op?.running) {
         value = if (canRead) withContext(Dispatchers.IO) { runCatching { PhoneSms.count(context) }.getOrDefault(-1) } else -1
     }
+    // Compared message by message: equal totals could hide one that's missing.
+    val missing by produceState<Int?>(null, tick, op?.running, counts.total) {
+        value = if (canRead && op?.running != true) withContext(Dispatchers.IO) {
+            runCatching { val have = Graph.store.systemIds(); PhoneSms.ids(context).count { it !in have } }.getOrNull()
+        } else null
+    }
     var backupFolder by remember { mutableStateOf(Graph.prefs.autoBackupFolder) }
     var protectedBackups by remember { mutableStateOf(Graph.backupKey.isSet) }
     var passwordDialog by remember { mutableStateOf<Boolean?>(null) } // false = set, true = change
@@ -157,12 +163,12 @@ fun SettingsScreen(nav: NavModel) {
                     Text("Copied into this app from the phone: ${counts.fromPhone}")
                     Text("Imported from backup files: ${counts.fromBackupFiles}")
                     Text("Total in this app: ${counts.total}", fontWeight = FontWeight.SemiBold)
-                    if (phoneCount >= 0) {
-                        val missing = phoneCount - counts.fromPhone
+                    missing?.let { n ->
                         Text(
-                            if (missing <= 0) "✓ Every message on the phone is in the app."
-                            else "$missing phone messages are not in the app yet (drafts and messages you deleted here are not counted). Tap Re-scan.",
-                            color = if (missing <= 0) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error,
+                            if (n == 0) "✓ Every SMS on the phone is in the app."
+                            else "$n phone message${if (n == 1) " isn't" else "s aren't"} in the app. Tap Re-scan. If the number stays the same, " +
+                                "they're exact duplicates or messages you deleted here.",
+                            color = if (n == 0) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error,
                         )
                     }
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -393,7 +399,7 @@ fun SettingsScreen(nav: NavModel) {
             Section("About") {
                 Text("Offline SMS Organizer ${BuildConfig.VERSION_NAME}")
                 Text(
-                    "Messages stay on this phone. Picture/group messages (MMS) are not supported yet.",
+                    "Messages stay on this phone. Picture and group messages (MMS) can be received; sending them isn't supported yet.",
                     style = MaterialTheme.typography.bodySmall,
                 )
             }

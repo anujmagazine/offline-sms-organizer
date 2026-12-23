@@ -22,8 +22,8 @@ android {
         applicationId = "org.newsms.organizer"
         minSdk = 31
         targetSdk = 36
-        versionCode = 13
-        versionName = "0.9.1"
+        versionCode = 14
+        versionName = "0.9.2"
     }
 
     signingConfigs {
@@ -63,6 +63,11 @@ android {
         unitTests {
             isIncludeAndroidResources = true
         }
+    }
+
+    lint {
+        // Not on the Play Store. Being excluded from battery saving is optional and keeps OTP alerts on time.
+        disable += "BatteryLife"
     }
 
     dependenciesInfo {

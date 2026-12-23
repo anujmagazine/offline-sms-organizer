@@ -12,7 +12,11 @@ import org.newsms.organizer.core.Classifier
 import org.newsms.organizer.core.SenderRule
 
 /** All reads and writes of the app's own database. Call from a background thread. */
-class MessageStore(private val helper: LocalDb) {
+class MessageStore(
+    private val helper: LocalDb,
+    /** Whether a sender is in the phone's contacts. Their messages are never moved to Spam by scam rules. */
+    private val isContact: (String) -> Boolean = { false },
+) {
 
     private val _changes = MutableStateFlow(0L)
     /** Increments after every write so screens can reload. */
@@ -27,9 +31,7 @@ class MessageStore(private val helper: LocalDb) {
     fun buildMsg(raw: RawSms, source: Int, rule: SenderRule?): Msg {
         val key = raw.threadKey ?: Address.threadKey(raw.address)
         val incoming = raw.type == SmsType.INBOX
-        val result = if (Attachments.isGroupAddress(raw.address) && !(rule?.blocked ?: false))
-            Classifier.Result(rule?.category ?: Category.PERSONAL, null) // group chats are people
-        else Classifier.classify(raw.address, raw.body, incoming, rule)
+        val result = classify(raw.address, raw.body, incoming, rule)
         return Msg(
             systemId = raw.systemId,
             address = raw.address,
@@ -47,6 +49,15 @@ class MessageStore(private val helper: LocalDb) {
             attachments = raw.attachments,
             sender = raw.sender,
         )
+    }
+
+    private fun classify(address: String, body: String, incoming: Boolean, rule: SenderRule?): Classifier.Result {
+        if (Attachments.isGroupAddress(address) && rule?.blocked != true)
+            return Classifier.Result(rule?.category ?: Category.PERSONAL, null) // group chats are people
+        val r = Classifier.classify(address, body, incoming, rule)
+        // Someone you saved as a contact still gets the warning, but their message isn't hidden in Spam.
+        return if (r.category == Category.SPAM && rule?.blocked != true && rule?.category != Category.SPAM && isContact(address))
+            Classifier.Result(Category.PERSONAL, null) else r
     }
 
     /** Inserts messages, skipping duplicates and messages you deleted earlier. Never changes existing messages' content. */
@@ -140,7 +151,7 @@ class MessageStore(private val helper: LocalDb) {
     }
 
     fun mmsIdsForThread(threadKey: String): List<Long> =
-        db.rawQuery("SELECT mms_id FROM messages WHERE mms_id IS NOT NULL AND thread_key = ?", arrayOf(threadKey))
+        db.rawQuery("SELECT mms_id FROM messages WHERE mms_id IS NOT NULL AND archived != 1 AND thread_key = ?", arrayOf(threadKey))
             .use { c -> buildList { while (c.moveToNext()) add(c.getLong(0)) } }
 
     // ---------- Picture messages waiting to download ----------
@@ -193,19 +204,19 @@ class MessageStore(private val helper: LocalDb) {
         return systemIds
     }
 
-    /** Deletes messages from this app. Returns their phone-database ids. */
-    fun deleteMessages(ids: List<Long>): List<Long> {
+    /** Deletes messages from this app. Returns where to find them in the phone's database. */
+    fun deleteMessages(ids: List<Long>): List<PhoneRef> {
         if (ids.isEmpty()) return emptyList()
-        val systemIds = mutableListOf<Long>()
+        val refs = mutableListOf<PhoneRef>()
         val d = db
         d.beginTransaction()
         try {
             for (chunk in ids.chunked(500)) {
                 val inList = chunk.joinToString(",")
-                d.rawQuery("SELECT dedup_key, system_id FROM messages WHERE id IN ($inList)", null).use { c ->
+                d.rawQuery("SELECT dedup_key, system_id, date FROM messages WHERE id IN ($inList)", null).use { c ->
                     while (c.moveToNext()) {
                         d.execSQL("INSERT OR IGNORE INTO deleted_keys(dedup_key) VALUES (?)", arrayOf(c.getString(0)))
-                        if (!c.isNull(1)) systemIds += c.getLong(1)
+                        if (!c.isNull(1)) refs += PhoneRef(c.getLong(1), c.getLong(2))
                     }
                 }
                 d.execSQL("DELETE FROM messages WHERE id IN ($inList)")
@@ -214,11 +225,12 @@ class MessageStore(private val helper: LocalDb) {
         } finally {
             d.endTransaction()
         }
-        return systemIds
+        return refs
     }
 
-    fun deleteThread(threadKey: String): List<Long> {
-        val ids = db.rawQuery("SELECT id FROM messages WHERE thread_key = ?", arrayOf(threadKey)).use { c ->
+    /** Deletes the messages shown in a conversation. Archived OTPs aren't shown there, so they're kept. */
+    fun deleteThread(threadKey: String): List<PhoneRef> {
+        val ids = db.rawQuery("SELECT id FROM messages WHERE thread_key = ? AND archived != 1", arrayOf(threadKey)).use { c ->
             buildList { while (c.moveToNext()) add(c.getLong(0)) }
         }
         return deleteMessages(ids)
@@ -274,7 +286,7 @@ class MessageStore(private val helper: LocalDb) {
     private fun reclassifyThread(threadKey: String) {
         val rule = rule(threadKey)
         val msgs = threadMessages(threadKey)
-        updateCategories(msgs.map { it to Classifier.classify(it.address, it.body, it.incoming, rule) })
+        updateCategories(msgs.map { it to classify(it.address, it.body, it.incoming, rule) })
     }
 
     /** Re-runs categorization on every message (keeps your sender choices). Returns how many changed. */
@@ -291,7 +303,7 @@ class MessageStore(private val helper: LocalDb) {
             if (batch.isEmpty()) break
             lastId = batch.last().id
             changed += updateCategories(batch.map {
-                it to Classifier.classify(it.address, it.body, it.incoming, rules[it.threadKey])
+                it to classify(it.address, it.body, it.incoming, rules[it.threadKey])
             })
             done += batch.size
             progress(done, total)
@@ -369,6 +381,10 @@ class MessageStore(private val helper: LocalDb) {
         return map
     }
 
+    /** SIM that received the newest message in a conversation, or null if unknown. */
+    fun lastReceivedSim(threadKey: String): Int? =
+        threadMessages(threadKey).filter { it.type == SmsType.INBOX && it.subId >= 0 }.maxByOrNull { it.date }?.subId
+
     fun threadMessages(threadKey: String): List<Msg> =
         db.rawQuery("SELECT * FROM messages WHERE thread_key = ? AND archived != 1 ORDER BY date ASC, id ASC", arrayOf(threadKey))
             .use { c -> buildList { while (c.moveToNext()) add(c.toMsg()) } }
@@ -403,8 +419,16 @@ class MessageStore(private val helper: LocalDb) {
 
     /** Full-text search. Every word must match (word beginnings count: "hdf" finds "HDFC"). */
     fun search(query: String, limit: Int = 300): List<Msg> {
-        val tokens = query.lowercase().split(Regex("[^\\p{L}\\p{N}]+")).filter { it.isNotBlank() }
+        val tokens = searchWords(query)
         if (tokens.isEmpty()) return emptyList()
+        // The word index can't find "500" inside "₹500" and doesn't suit Indian scripts, so look through the text itself.
+        if (tokens.any { t -> t.any { it.isDigit() || it.code > 127 } }) {
+            val where = tokens.joinToString(" AND ") { "(body LIKE ? OR address LIKE ?)" }
+            return db.rawQuery(
+                "SELECT * FROM messages WHERE $where AND archived != 1 ORDER BY date DESC LIMIT $limit",
+                tokens.flatMap { listOf("%$it%", "%$it%") }.toTypedArray()
+            ).use { c -> buildList { while (c.moveToNext()) add(c.toMsg()) } }
+        }
         val match = tokens.joinToString(" ") { "$it*" }
         return db.rawQuery(
             "SELECT m.* FROM messages m JOIN messages_fts f ON f.docid = m.id " +
@@ -445,6 +469,11 @@ class MessageStore(private val helper: LocalDb) {
 
     fun count(): Int = db.rawQuery("SELECT COUNT(*) FROM messages", null).use { c -> c.moveToFirst(); c.getInt(0) }
 
+    /** Phone-database ids of messages already in this app. */
+    fun systemIds(): Set<Long> =
+        db.rawQuery("SELECT system_id FROM messages WHERE system_id IS NOT NULL", null)
+            .use { c -> buildSet { while (c.moveToNext()) add(c.getLong(0)) } }
+
     fun counts(): StoreCounts = db.rawQuery(
         "SELECT COUNT(*), " +
             "SUM(CASE WHEN system_id IS NOT NULL THEN 1 ELSE 0 END), " +
@@ -467,6 +496,12 @@ class MessageStore(private val helper: LocalDb) {
             batch.forEach(block)
             lastId = batch.last().id
         }
+    }
+
+    companion object {
+        /** Search words: runs of letters (with the vowel signs of Indian scripts) and digits. */
+        fun searchWords(query: String): List<String> =
+            query.lowercase().split(Regex("[^\\p{L}\\p{M}\\p{N}]+")).filter { it.isNotBlank() }
     }
 
     private fun Cursor.toMsg(): Msg {

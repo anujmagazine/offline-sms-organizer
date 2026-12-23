@@ -127,15 +127,15 @@ fun SearchScreen(nav: NavModel) {
 }
 
 private fun highlight(text: String, query: String): AnnotatedString {
-    val words = query.lowercase().split(Regex("[^\\p{L}\\p{N}]+")).filter { it.isNotBlank() }
+    val words = org.newsms.organizer.data.MessageStore.searchWords(query)
     return buildAnnotatedString {
         append(text)
-        val lower = text.lowercase()
+        // Search in the text itself: lower-casing first can change its length and put the bold in the wrong place.
         for (w in words) {
-            var i = lower.indexOf(w)
+            var i = text.indexOf(w, ignoreCase = true)
             while (i >= 0) {
                 addStyle(SpanStyle(fontWeight = FontWeight.Bold), i, i + w.length)
-                i = lower.indexOf(w, i + w.length)
+                i = text.indexOf(w, i + w.length, ignoreCase = true)
             }
         }
     }

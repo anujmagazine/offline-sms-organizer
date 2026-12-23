@@ -15,6 +15,11 @@ class Prefs(context: Context) {
         get() = sp.getLong("last_synced_system_id", 0L)
         set(v) = sp.edit { putLong("last_synced_system_id", v) }
 
+    /** When the phone's SMS were last copied into this app (epoch millis). */
+    var lastSyncAt: Long
+        get() = sp.getLong("last_sync_at", 0L)
+        set(v) = sp.edit { putLong("last_sync_at", v) }
+
     /** Highest phone MMS id already copied into this app. */
     var lastSyncedMmsId: Long
         get() = sp.getLong("last_synced_mms_id", 0L)

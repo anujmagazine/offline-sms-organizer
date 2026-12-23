@@ -70,7 +70,7 @@ object Graph {
     fun init(context: Context) {
         app = context.applicationContext
         val db = LocalDb(app)
-        store = MessageStore(db)
+        store = MessageStore(db) { org.newsms.organizer.sms.ContactNames.name(app, it) != null }
         money = MoneyStore(db)
         prefs = Prefs(app)
         backupKey = org.newsms.organizer.data.BackupKey(app)

@@ -4,23 +4,38 @@ import android.content.ContentUris
 import android.content.ContentValues
 import android.content.Context
 import android.provider.Telephony
+import org.newsms.organizer.data.PhoneRef
 import org.newsms.organizer.data.RawSms
 import org.newsms.organizer.data.SmsType
 
 /** Access to the phone's own SMS database (Android's Telephony provider). */
 object PhoneSms {
 
-    fun count(context: Context, afterId: Long = 0): Int =
+    /**
+     * New messages are those with a higher id, or a date after `since`. The date matters because Android
+     * reuses the id of the newest SMS once it's deleted, so a new message can arrive with an id already seen.
+     */
+    private const val NEWER = "(${Telephony.Sms._ID} > ? OR ${Telephony.Sms.DATE} > ?)"
+
+    fun count(context: Context, afterId: Long = 0, since: Long = Long.MAX_VALUE): Int =
         context.contentResolver.query(
             Telephony.Sms.CONTENT_URI, arrayOf(Telephony.Sms._ID),
-            "${Telephony.Sms._ID} > ?", arrayOf(afterId.toString()), null
+            NEWER, arrayOf(afterId.toString(), since.toString()), null
         )?.use { it.count } ?: 0
 
+    /** Ids of every message this app would copy (not drafts, not entries without a sender). Read-only. */
+    fun ids(context: Context): List<Long> =
+        context.contentResolver.query(
+            Telephony.Sms.CONTENT_URI, arrayOf(Telephony.Sms._ID),
+            "${Telephony.Sms.TYPE} != ${SmsType.DRAFT} AND ${Telephony.Sms.ADDRESS} IS NOT NULL AND TRIM(${Telephony.Sms.ADDRESS}) != ''",
+            null, null
+        )?.use { c -> buildList { while (c.moveToNext()) add(c.getLong(0)) } }.orEmpty()
+
     /**
-     * Reads messages with id > [afterId], oldest first, in batches. Read-only.
+     * Reads messages with id > [afterId] or dated after [since], oldest first, in batches. Read-only.
      * Returns how many rows could not be read.
      */
-    fun read(context: Context, afterId: Long, batchSize: Int = 500, onBatch: (List<RawSms>) -> Unit): Int {
+    fun read(context: Context, afterId: Long, since: Long = Long.MAX_VALUE, batchSize: Int = 500, onBatch: (List<RawSms>) -> Unit): Int {
         var errors = 0
         val projection = arrayOf(
             Telephony.Sms._ID, Telephony.Sms.ADDRESS, Telephony.Sms.BODY, Telephony.Sms.DATE,
@@ -29,13 +44,13 @@ object PhoneSms {
         val cursor = try {
             context.contentResolver.query(
                 Telephony.Sms.CONTENT_URI, projection,
-                "${Telephony.Sms._ID} > ?", arrayOf(afterId.toString()), "${Telephony.Sms._ID} ASC"
+                NEWER, arrayOf(afterId.toString(), since.toString()), "${Telephony.Sms._ID} ASC"
             )
         } catch (e: IllegalArgumentException) {
             // Some phones lack the sub_id column.
             context.contentResolver.query(
                 Telephony.Sms.CONTENT_URI, projection.copyOf(projection.size - 1).requireNoNulls(),
-                "${Telephony.Sms._ID} > ?", arrayOf(afterId.toString()), "${Telephony.Sms._ID} ASC"
+                NEWER, arrayOf(afterId.toString(), since.toString()), "${Telephony.Sms._ID} ASC"
             )
         } ?: return 0
 
@@ -144,15 +159,20 @@ object PhoneSms {
         }
     }
 
-    fun delete(context: Context, systemIds: List<Long>): Int {
+    /**
+     * Deletes messages from the phone (default SMS app only). Each one must match on date as well as id:
+     * Android can give a deleted message's id to a new one, and that one must never be deleted by mistake.
+     */
+    fun delete(context: Context, refs: List<PhoneRef>): Int {
         var n = 0
-        for (chunk in systemIds.chunked(300)) {
+        for (chunk in refs.chunked(100)) {
             n += runCatching {
-                context.contentResolver.delete(
-                    Telephony.Sms.CONTENT_URI, "${Telephony.Sms._ID} IN (${chunk.joinToString(",")})", null
-                )
+                context.contentResolver.delete(Telephony.Sms.CONTENT_URI, deleteSelection(chunk), null)
             }.getOrDefault(0)
         }
         return n
     }
+
+    internal fun deleteSelection(refs: List<PhoneRef>): String =
+        refs.joinToString(" OR ") { "(${Telephony.Sms._ID} = ${it.systemId} AND ${Telephony.Sms.DATE} = ${it.date})" }
 }

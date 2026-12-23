@@ -379,4 +379,74 @@ class StoreAndBackupTest {
         assertTrue(org.newsms.organizer.ui.isAppFile(org.newsms.organizer.sms.MmsPart(2, "application/octet-stream", "Bank-KYC.APK", null)))
         assertEquals(false, org.newsms.organizer.ui.isAppFile(org.newsms.organizer.sms.MmsPart(3, "image/jpeg", "photo.jpg", null)))
     }
+
+    // ---------- Pre-announcement review (0.9.2) ----------
+
+    @Test fun searchFindsAmountsAndIndianScripts() {
+        insert(
+            raw("VM-HDFCBK", "Paid \u20B9500 to the milkman", 1000),
+            raw("+919000000001", "नमस्ते, कल मिलते हैं", 2000),
+            raw("+919000000002", "Nothing to see", 3000),
+        )
+        assertEquals("HDFCBK", store.search("500").single().threadKey)
+        assertEquals("9000000001", store.search("नमस्ते").single().threadKey)
+        assertEquals("9000000001", store.search("मिलते कल").single().threadKey)
+        assertEquals("9000000002", store.search("noth").single().threadKey)
+        assertTrue(store.search("%").isEmpty())
+    }
+
+    @Test fun deletingNeedsMatchingDateBecauseAndroidReusesIds() {
+        insert(raw("+919000000001", "old", 1111, systemId = 100))
+        val refs = store.deleteThread("9000000001")
+        assertEquals(listOf(org.newsms.organizer.data.PhoneRef(100, 1111)), refs)
+        assertEquals("(_id = 100 AND date = 1111)", org.newsms.organizer.sms.PhoneSms.deleteSelection(refs))
+    }
+
+    @Test fun newMessageWithAReusedPhoneIdIsStillStored() {
+        insert(raw("+919000000001", "first", 1111, systemId = 100))
+        assertEquals(1, insert(raw("+919000000002", "second", 2222, systemId = 100)).inserted)
+        assertEquals(2, store.count())
+    }
+
+    @Test fun deletingAConversationKeepsArchivedOtps() {
+        insert(raw("VM-HDFCBK", "Your OTP is 482913. Do not share.", 1000), raw("VM-HDFCBK", "Rs 500 debited from a/c XX1234", 9000))
+        assertEquals(1, store.archiveOldOtps(5000))
+        store.deleteThread("HDFCBK")
+        assertEquals(1, store.archivedCount())
+        assertTrue(store.threadMessages("HDFCBK").isEmpty())
+    }
+
+    private val scamText = "Dear customer your electricity will be disconnected tonight. Update now: http://bill-pay.xyz/a.apk"
+
+    @Test fun contactsAreNeverHiddenInSpamButStrangersAre() {
+        val s = MessageStore(db) { it == "+919000000001" }
+        s.insertAll(listOf("+919000000001", "+919000000002").map { s.buildMsg(raw(it, scamText, 1000), Source.LIVE, null) })
+        s.reclassifyAll()
+        assertEquals(Category.PERSONAL, s.threadMessages("9000000001").single().category)
+        assertEquals(Category.SPAM, s.threadMessages("9000000002").single().category)
+        s.setBlocked("9000000001", true) // your own choice still wins
+        assertEquals(Category.SPAM, s.threadMessages("9000000001").single().category)
+    }
+
+    @Test fun resortKeepsGroupChatsPersonal() {
+        val group = raw("+919000000001, +919000000002", "Flat 50% off sale, buy now! $scamText", 1000).copy(threadKey = "g:7", mmsId = 3)
+        insert(group)
+        store.reclassifyAll()
+        assertEquals(Category.PERSONAL, store.threadMessages("g:7").single().category)
+    }
+
+    @Test fun importsEmojiWrittenAsSurrogatePairs() {
+        val xml = "<smses count='1'><sms address='+919000000001' date='1000' type='1' read='1' body='Hi &#55357;&#56832; there' /></smses>"
+        Backup.importStream(store, ByteArrayInputStream(xml.toByteArray()))
+        assertEquals("Hi \uD83D\uDE00 there", store.threadMessages("9000000001").single().body)
+    }
+
+    @Test fun notificationReplyUsesTheSimThatReceivedTheMessage() {
+        insert(
+            raw("+919000000001", "on sim one", 1000).copy(subId = 1),
+            raw("+919000000001", "on sim two", 2000).copy(subId = 2),
+        )
+        assertEquals(2, store.lastReceivedSim("9000000001"))
+        assertEquals(null, store.lastReceivedSim("9000000002"))
+    }
 }

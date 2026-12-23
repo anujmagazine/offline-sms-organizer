@@ -37,7 +37,7 @@ data class MoneyInfo(
  */
 object MoneyParser {
     /** Bump when parsing changes, so stored results are rebuilt. */
-    const val VERSION = 3
+    const val VERSION = 4
 
     private val I = RegexOption.IGNORE_CASE
 
@@ -132,7 +132,7 @@ object MoneyParser {
         val txM = listOfNotNull(debitM, creditM).minByOrNull { it.range.first }
 
         if (dueM != null && (txM == null || dueM.range.first < txM.range.first)) {
-            val msgDay = LocalDate.ofInstant(Instant.ofEpochMilli(date), zone)
+            val msgDay = Instant.ofEpochMilli(date).atZone(zone).toLocalDate() /* LocalDate.ofInstant needs Android 14 */
             val due = dueDate(t, msgDay) ?: return null
             val amount = billAmount(t, amounts)
             return MoneyInfo(MoneyKind.BILL, amount, account, channel, null, billType(t) ?: "Bill", due)

@@ -18,7 +18,7 @@ messages, and fake OTPs. Never paste real messages.
 ## Before a pull request
 
 ```
-gradlew testDebugUnitTest assembleDebug
+gradlew testDebugUnitTest lintDebug assembleDebug
 ```
 
 All tests must pass. Add a test for each bug fix or new rule, including messages that must **not** be flagged.

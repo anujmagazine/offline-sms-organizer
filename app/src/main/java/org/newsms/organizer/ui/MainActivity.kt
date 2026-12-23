@@ -61,7 +61,6 @@ class NavModel : ViewModel() {
 class MainActivity : FragmentActivity() {
     private val nav: NavModel by viewModels()
     private var locked by mutableStateOf(false)
-    private var backgroundedAt = 0L
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -70,6 +69,7 @@ class MainActivity : FragmentActivity() {
         if (nav.stack.isEmpty()) nav.reset(if (Graph.prefs.onboardingDone) Screen.Home else Screen.Onboarding)
         // Lock on a fresh start, and also when Android re-creates the screen after killing the app
         // in the background (savedInstanceState is then non-null but nobody has unlocked yet).
+        lockIfAway()
         locked = Graph.prefs.appLock && !unlockedInThisProcess
         if (savedInstanceState == null) handleIntent(intent)
         setContent {
@@ -88,10 +88,14 @@ class MainActivity : FragmentActivity() {
 
     override fun onStart() {
         super.onStart()
-        if (Graph.prefs.appLock && backgroundedAt > 0 && SystemClock.elapsedRealtime() - backgroundedAt > 30_000) {
-            locked = true
-            unlockedInThisProcess = false
-        }
+        lockIfAway()
+        if (Graph.prefs.appLock && !unlockedInThisProcess) locked = true
+    }
+
+    /** Asks for the lock again after more than 30 seconds away. */
+    private fun lockIfAway() {
+        if (backgroundedAt > 0 && SystemClock.elapsedRealtime() - backgroundedAt > 30_000) unlockedInThisProcess = false
+        backgroundedAt = 0L
     }
 
     override fun onResume() {
@@ -123,7 +127,10 @@ class MainActivity : FragmentActivity() {
                 val scheme = intent.data?.scheme
                 val address = if (scheme in listOf("sms", "smsto", "mms", "mmsto"))
                     intent.data?.schemeSpecificPart?.substringBefore('?')?.trim().orEmpty() else ""
-                val body = intent.getStringExtra("sms_body") ?: intent.getStringExtra(Intent.EXTRA_TEXT).orEmpty()
+                // Links like "sms:12345?body=START" carry the text in the link itself.
+                val linkBody = if (address.isNotEmpty()) intent.data?.encodedSchemeSpecificPart?.substringAfter('?', "")
+                    ?.split('&')?.firstOrNull { it.startsWith("body=", true) }?.substringAfter('=')?.let { android.net.Uri.decode(it) } else null
+                val body = intent.getStringExtra("sms_body") ?: intent.getStringExtra(Intent.EXTRA_TEXT) ?: linkBody.orEmpty()
                 if (address.isNotEmpty() || body.isNotEmpty()) nav.push(Screen.NewMessage(address, body))
             }
         }
@@ -134,6 +141,13 @@ class MainActivity : FragmentActivity() {
             override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult) {
                 locked = false
                 unlockedInThisProcess = true
+            }
+
+            override fun onAuthenticationError(code: Int, message: CharSequence) {
+                // Say why (for example, the phone's screen lock was removed) instead of doing nothing.
+                if (code != BiometricPrompt.ERROR_USER_CANCELED && code != BiometricPrompt.ERROR_NEGATIVE_BUTTON &&
+                    code != BiometricPrompt.ERROR_CANCELED
+                ) toast(message.toString())
             }
         })
         val info = BiometricPrompt.PromptInfo.Builder()
@@ -146,6 +160,12 @@ class MainActivity : FragmentActivity() {
     companion object {
         const val EXTRA_THREAD = "thread_key"
         const val EXTRA_OPEN_MONEY = "open_money"
+
+        /**
+         * When the app last left the screen. Kept for the whole process, not per screen: Android re-creates the
+         * screen after a theme or language change, and that must not let it skip the lock.
+         */
+        private var backgroundedAt = 0L
 
         /** Reset whenever the app process starts, so a re-created screen can't skip the lock. */
         private var unlockedInThisProcess = false

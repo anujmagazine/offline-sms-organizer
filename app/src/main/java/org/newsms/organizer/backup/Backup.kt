@@ -230,6 +230,7 @@ class AutoBackupWorker(context: Context, params: WorkerParameters) : CoroutineWo
             Result.success()
         } catch (e: Exception) {
             Graph.prefs.lastBackupInfo = "Automatic backup failed: ${e.javaClass.simpleName}"
+            if (runAttemptCount == 2) org.newsms.organizer.notify.Notifier.showBackupFailed(applicationContext)
             Result.retry()
         }
     }

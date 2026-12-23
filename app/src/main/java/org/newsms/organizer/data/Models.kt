@@ -130,4 +130,7 @@ data class MmsPending(
     }
 }
 
+/** One SMS in the phone's storage. The id alone isn't enough: Android can reuse it after a deletion. */
+data class PhoneRef(val systemId: Long, val date: Long)
+
 data class StoreCounts(val total: Int, val fromPhone: Int, val fromBackupFiles: Int, val live: Int)

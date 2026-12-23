@@ -11,10 +11,199 @@ It's tuned for India (DLT sender IDs, Indian bank SMS, Indian scam patterns), bu
 
 > Not affiliated with or endorsed by Microsoft. "SMS Organizer" is mentioned only to describe what this app replaces.
 
-**Contents:** [Features](#features) · [Requirements](#requirements) · [Quick start](#quick-start) ·
+**Contents:** [Why you can trust it](#why-you-can-trust-this-app) · [Install it](#install-it-step-by-step) ·
+[If something blocks you](#if-something-blocks-you) · [Features](#features) ·
 [Preview mode vs default SMS app](#preview-mode-vs-default-sms-app) · [Permissions](#permissions-and-why-theyre-needed) ·
 [Privacy](#privacy) · [Build from source](#build-from-source) · [Known limitations](#known-limitations) ·
 [Contributing](#contributing-and-security) · [License](#license)
+
+| Your messages, sorted | Scam warnings in plain words | Spending and bills |
+|---|---|---|
+| <img src="docs/images/home.png" width="240" alt="Home screen with category tabs and a Copy OTP button"> | <img src="docs/images/scam-warning.png" width="240" alt="A message flagged as a likely scam, with the reasons"> | <img src="docs/images/money.png" width="240" alt="Monthly spending and an upcoming electricity bill"> |
+
+<sub>All messages in these screenshots are made up.</sub>
+
+## Why you can trust this app
+
+An SMS app sees your OTPs and bank messages, so you should be careful. Here is what you can check, what has been
+done, and what hasn't.
+
+**What you can check yourself**
+- **It can't send your messages over the internet.** The app doesn't have Android's internet permission, so Android
+  blocks it from connecting to anything. Every build on GitHub is
+  [checked for this automatically](.github/workflows/build.yml) and fails if the permission ever appears.
+- **All the code is public**, under the GPL v3 licence, so anyone can read it or build the app themselves.
+- **You don't have to switch to try it.** It starts in Preview mode, where your current SMS app keeps working and this
+  app doesn't change anything in the phone's message storage.
+
+**What has been done** (as of version 0.9.2, 23 December 2026)
+
+| | |
+|---|---|
+| **Time in development and testing** | 12 days, from 12 to 23 December 2026, over 14 versions |
+| **Automated tests** | 119, run on every change. They include 20,000 deliberately damaged picture messages and oversized messages built to crash the app |
+| **Bugs found and fixed** | More than 25, each listed in the [changelog](CHANGELOG.md) |
+| **Security reviews** | Two reviews of the source code (0.8.1 and 0.9.2). The problems they found are fixed and listed in the changelog |
+| **Tried on** | An Android 14 emulator, and the author's own Samsung phone, where it's the default SMS app |
+
+**What you should know before relying on it**
+- **It's new.** It has had days of testing, not months, and on one real phone. Keep a separate backup of your messages
+  (step 1 below), and use Preview mode for a few days before you switch.
+- **It was written with the help of an AI assistant (Claude)**, which also did the code reviews. No independent
+  security professional has audited it. If you are one, [please look](SECURITY.md).
+- Not yet confirmed on real phones: picture messages from Indian carriers, two real SIMs, and phones that aren't
+  Samsung. The [user guide](USER-GUIDE.md#8-what-works-and-what-doesnt-version-092) lists exactly what was tested and how.
+
+## Install it, step by step
+
+**You need:** an Android phone with **Android 12 or newer** (check in **Settings › About phone › Software information ›
+Android version**), a computer, and a USB cable that can carry data. It takes about 20 minutes.
+
+**Why a computer?** In India and several other countries, Google blocks apps that read SMS when they're installed from a
+browser, chat app or file manager, because scammers spread fake apps that way. Installing over USB avoids that
+block, and it's how the author installs it too. If you'd rather not use a computer, see
+[Installing without a computer](#installing-without-a-computer).
+
+> Menu names below are for Samsung. Other phones use slightly different names; if you can't find one, use the search box
+> at the top of the phone's Settings.
+
+### Step 1. Back up your messages (safety net)
+
+1. On the phone, install **SMS Backup & Restore** (by SyncTech) from the Play Store.
+2. Open it, tap **Set up a backup**, choose **Messages**, and save the backup **on your phone**.
+3. Copy the backup file (it ends in `.xml`) to your computer. Keep it private: it contains your messages.
+
+### Step 2. Download two things on the computer
+
+1. **The app:** open the [latest release](https://github.com/anujmagazine/offline-sms-organizer/releases/latest) and, under
+   **Assets**, download **`OfflineSmsOrganizer-0.9.2.apk`** (or the newest version shown). Only download it from this
+   GitHub page.
+2. **Google's USB tool (adb):** open
+   [SDK Platform-Tools](https://developer.android.com/tools/releases/platform-tools), and download the one for
+   Windows, Mac or Linux.
+3. **Unzip** the Platform-Tools file (Windows: right-click › **Extract All**). You get a folder called
+   **`platform-tools`**.
+4. **Move the `.apk` file into the `platform-tools` folder.**
+
+### Step 3. Get the phone ready
+
+1. **Samsung only, turn off Auto Blocker:** **Settings › Security and privacy › Auto Blocker › Off**. While it's on, it
+   blocks installs and USB commands. You'll turn it back on in step 7.
+2. **Turn on Developer options:** **Settings › About phone › Software information**, then tap **Build number** 7 times.
+   Enter your PIN if asked. You'll see "Developer mode has been turned on". (On many other phones, **Build number** is
+   directly in **About phone**. On Xiaomi, tap **OS version** or **MIUI version** instead.)
+3. **Turn on USB debugging:** go back to the main Settings page, scroll to the bottom, open **Developer options**, turn on
+   **USB debugging**, and tap **OK**. On Xiaomi, Redmi and POCO phones, also turn on **Install via USB**.
+4. **Connect the phone to the computer** with the USB cable and unlock the phone.
+5. The phone asks **"Allow USB debugging?"** Tap **Allow**. If you don't see it, unplug the cable and plug it in again.
+
+### Step 4. Install the app
+
+1. **Open a command window in the `platform-tools` folder:**
+   - **Windows:** open the folder in File Explorer, click the address bar at the top, type `cmd` and press **Enter**.
+   - **Mac:** open **Terminal**, type `cd ` (with a space), drag the `platform-tools` folder onto the window, and press
+     **Return**.
+   - **Linux:** right-click inside the folder and choose **Open in Terminal**.
+2. **Check that the computer sees the phone.** Type this and press Enter:
+
+   | Windows | Mac and Linux |
+   |---|---|
+   | `adb devices` | `./adb devices` |
+
+   You should see a line ending in **`device`**. If it says `unauthorized` or nothing is listed, see
+   [If something blocks you](#if-something-blocks-you).
+3. **Install.** Use the exact name of the file you downloaded:
+
+   | Windows | Mac and Linux |
+   |---|---|
+   | `adb install -r OfflineSmsOrganizer-0.9.2.apk` | `./adb install -r OfflineSmsOrganizer-0.9.2.apk` |
+
+   It's done when you see **`Success`**. If the phone shows a message about the app during the install, choose to install it.
+
+### Step 5. Open the app and copy your messages
+
+1. On the phone, open **Offline SMS Organizer** from the app list and tap **Get started**.
+2. Tap **Allow**. Android then asks about SMS, contacts, phone and notifications, one at a time. Tap **Allow** for each
+   ([why each is needed](#permissions-and-why-theyre-needed)).
+3. Tap **Copy my messages** and wait for the summary. **Errors** should be 0. This only reads the phone's messages.
+4. Tap **Open my messages**.
+5. **Check that nothing is missing:** tap the **gear icon** (Settings) and look under **Messages on this phone** for
+   **"✓ Every SMS on the phone is in the app."**
+
+### Step 6. Try it, then switch when you're ready
+
+1. **Use it in Preview mode for a few days.** Your current SMS app still sends and receives. Both apps may notify you.
+2. **To switch:** in the app, open **Settings** (gear icon) and tap **Make Offline SMS Organizer the default**, then
+   choose **Offline SMS Organizer** in Android's own window and confirm.
+3. **So OTP alerts aren't delayed:** in the app's **Settings › Notifications & reliability**, tap **Allow running in
+   background** and confirm. On Samsung, also open the phone's **Settings › Battery › Background usage limits › Never
+   sleeping apps** and add **Offline SMS Organizer**.
+4. **Test it:** ask someone to send you an SMS, and reply to it.
+5. **Set up backups:** in the app's **Settings › Backup & restore**, turn on **Password-protect backups** (write the
+   password down; it can't be reset), then **Weekly automatic backup**.
+
+**To go back to your old app at any time:** phone **Settings › Apps › Choose default apps › SMS app**. Your messages stay
+on the phone either way.
+
+### Step 7. Turn your phone's protections back on
+
+1. **Settings › Developer options › USB debugging: Off.**
+2. **Samsung: Settings › Security and privacy › Auto Blocker: On.**
+3. If you turned off Play Protect scanning, turn it back on.
+
+The app keeps working with all of these back on.
+
+### Updating later
+
+Download the new `.apk` from the [releases page](https://github.com/anujmagazine/offline-sms-organizer/releases) and repeat
+steps 3, 4 and 7. **Don't uninstall the old version first**, because that erases the app's data. The app has no internet
+access, so it can't tell you about updates. To hear about them, click **Watch › Custom › Releases** on this GitHub page.
+
+### Installing without a computer
+
+This works on some phones. In India it's often blocked by Google Play Protect.
+
+1. In the phone's browser, open the
+   [latest release](https://github.com/anujmagazine/offline-sms-organizer/releases/latest) and download the `.apk` file.
+2. On Samsung, turn off **Settings › Security and privacy › Auto Blocker**.
+3. Tap the downloaded file. If Android asks, allow your browser to **install unknown apps**, go back, and tap **Install**.
+4. If Android won't let you allow SMS access, or shows **"Restricted setting"**, follow
+   [this fix](#if-something-blocks-you).
+5. Continue from [step 5](#step-5-open-the-app-and-copy-your-messages), then turn Auto Blocker back on and remove the
+   browser's permission to install unknown apps.
+
+### If something blocks you
+
+| What you see | What to do |
+|---|---|
+| **USB debugging is greyed out** | Turn off **Auto Blocker** (step 3.1). If it's still grey, turn Developer options off and on again and restart the phone. |
+| `adb` **is not recognized / command not found** | The command window isn't in the `platform-tools` folder. Repeat step 4.1. In Windows PowerShell, type `.\adb` instead of `adb`. |
+| **`adb devices` shows nothing** | Try another cable (some only charge) and another USB port. On the phone, pull down the notifications, tap the USB notification and choose **Transferring files**. On Windows, install your phone maker's USB driver (Samsung: "Samsung Android USB Driver") and restart. |
+| **`unauthorized`** | Unlock the phone and tap **Allow** on "Allow USB debugging?". If it doesn't appear, unplug and reconnect. |
+| **`INSTALL_FAILED_USER_RESTRICTED`** (Xiaomi, Redmi, POCO) | Turn on **Developer options › Install via USB**, and accept the message on the phone. |
+| **`INSTALL_FAILED_UPDATE_INCOMPATIBLE`** | A copy from another source is installed (for example one you built). Export a backup in that app, uninstall it, install this one, and import the backup. |
+| **"App blocked to protect your device"** (Play Protect) | Use the USB steps above. If you can't, open **Play Store › your profile picture › Play Protect › ⚙**, turn off **Scan apps with Play Protect**, install, and **turn it back on straight away**. While it's off your phone isn't checked for harmful apps. |
+| **"Restricted setting"**, or SMS access is greyed out | Phone **Settings › Apps › Offline SMS Organizer › ⋮** (top right) **› Allow restricted settings**. Then open the app and tap **Allow** again. The ⋮ option appears only after Android has blocked the permission once. |
+| **"App not installed"** | Check free space. If another copy is installed, see `INSTALL_FAILED_UPDATE_INCOMPATIBLE` above. |
+
+Still stuck? [Open an issue](https://github.com/anujmagazine/offline-sms-organizer/issues/new/choose) with your phone
+model, Android version and the exact error text. Never include real messages or numbers.
+
+**Coming in 2027:** Google plans to extend its [developer verification](https://developer.android.com/developer-verification)
+rules worldwide. After that, phones may refuse apps from developers who haven't registered with Google, or make you go
+through extra steps. Google says installing over USB with adb, as above, will keep working.
+
+### Check that your download is genuine (optional)
+
+Each release lists the SHA-256 checksum of its APK. To compare, run `certutil -hashfile OfflineSmsOrganizer-0.9.2.apk SHA256`
+on Windows, or `shasum -a 256 OfflineSmsOrganizer-0.9.2.apk` on Mac and Linux. Official releases are always signed with the
+certificate whose SHA-256 fingerprint is:
+
+```
+3d5573c47f61e4409290101f29591f8c2307dba4bf0db84c52aaaa8148983f11
+```
+
+(To see it, run `apksigner verify --print-certs` on the APK. `apksigner` comes with the Android SDK build tools.)
 
 ## Features
 
@@ -32,7 +221,7 @@ It's tuned for India (DLT sender IDs, Indian bank SMS, Indian scam patterns), bu
 **Scam protection** (all checked on the phone, nothing looked up online)
 - Red "Looks like a scam" or yellow "Be careful" warnings with the reasons in plain words, for common Indian scams:
   fake KYC or account block, power disconnection, e-challan and parcel links, app-file (APK) links, OTP and PIN
-  tricks, prizes and job offers. Clear scams from ordinary mobile numbers are moved to Spam (never deleted).
+  tricks, prizes and job offers. Clear scams from numbers that aren't in your contacts are moved to Spam (never deleted).
 - Tapping a link first shows the real website and any warning signs before anything opens.
 - An OTP that arrives during a phone or WhatsApp call gets an "On a call? Don't share this OTP" warning.
 - Optional: hide the app from screen-sharing apps (AnyDesk, TeamViewer), screen recordings and screenshots.
@@ -52,29 +241,6 @@ It's tuned for India (DLT sender IDs, Indian bank SMS, Indian scam patterns), bu
 
 **Picture and group messages (MMS)**
 - Receives photos and group messages. Android's own MMS service downloads them; the app still has no internet access.
-
-## Requirements
-
-- An Android phone running **Android 12 or newer**.
-- The app isn't on the Play Store. You install the APK file yourself ("sideloading"). The
-  [user guide](USER-GUIDE.md#1-install-the-app) explains how, including what to do if Google Play Protect or Samsung
-  Auto Blocker stops the install.
-- To build it yourself: a Windows, macOS or Linux computer (see [Build from source](#build-from-source)).
-
-## Quick start
-
-1. **Back up your messages first** with another app, as a safety net
-   ([how](USER-GUIDE.md#0-before-anything-make-an-independent-backup-5-minutes)).
-2. **Get the APK.** If the [Releases page](https://github.com/anujmagazine/offline-sms-organizer/releases) lists an
-   APK, download it. If it's empty, [build the APK yourself](#build-from-source).
-3. **Install it** ([step by step](USER-GUIDE.md#1-install-the-app)). Installing over USB is the most reliable way.
-4. **Open the app, allow the permissions it asks for, and tap "Copy my messages".** Your existing SMS are copied into
-   the app. The phone's messages aren't changed ([details](USER-GUIDE.md#2-copy-your-existing-messages-and-check-them)).
-5. **Try it in Preview mode** for a few days. Your current SMS app keeps sending and receiving messages, and this app
-   shows and sorts them (see the next section).
-6. **When you're happy, make it your default SMS app:** tap **Make default** and confirm in Android's dialog
-   ([details and how to switch back](USER-GUIDE.md#4-switch-your-default-sms-app-when-youre-ready)).
-7. **Optional:** set up weekly backups in **Settings › Backup & restore** ([details](USER-GUIDE.md#3-back-up-your-messages)).
 
 ## Preview mode vs default SMS app
 
@@ -104,7 +270,12 @@ back at any time in **phone Settings › Apps › Choose default apps › SMS ap
 | Phone | To tell your SIM cards apart on dual-SIM phones. The app never makes calls |
 | Notifications | To show new messages and OTPs |
 | Biometrics | For the optional app lock |
+| Vibrate | For notifications |
 | Ignore battery optimization | Optional, so that phones like Samsung don't delay OTP notifications |
+
+Some small permissions come from Google's libraries for scheduled work and fingerprint unlock: run at startup, keep the
+phone awake briefly, foreground service, and view network state. "View network state" only tells an app *whether* the
+phone is connected. It doesn't let it connect to anything.
 
 There's **no internet permission**. Android's settings screens don't list the internet permission at all, so you
 can't confirm this from the phone itself. You can confirm it from the APK file instead: every automatic build checks
@@ -159,7 +330,7 @@ You'll need:
    | `gradlew assembleDebug` | `./gradlew assembleDebug` | A development build, `app-debug.apk`. It installs alongside the release app, as a separate app (`org.newsms.organizer.debug`) |
 
 4. Install on a phone connected by USB, with USB debugging turned on
-   ([how](USER-GUIDE.md#option-a-usb-cable-recommended)):
+   ([how](#step-3-get-the-phone-ready)):
    ```
    adb install -r app/build/outputs/apk/release/app-release.apk
    ```

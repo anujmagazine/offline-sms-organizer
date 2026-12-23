@@ -3,7 +3,7 @@
 A private SMS app for Android. It keeps all your messages on your phone, has no internet access,
 and sorts messages into **Personal, Transactions, OTP, Promotions and Spam**.
 
-The installable file is `OfflineSmsOrganizer-<version>.apk` (see the README to build it).
+Not installed yet? Start with [Install it, step by step](README.md#install-it-step-by-step).
 
 ---
 
@@ -21,30 +21,8 @@ Offline SMS Organizer only reads your messages during migration, so this is just
 
 ## 1. Install the app
 
-### Option A: USB cable (recommended)
-1. On the phone: **Settings › About phone › Software information**, then tap **Build number** 7 times.
-   This turns on Developer options.
-2. **Settings › Developer options › USB debugging**: turn it on.
-3. Connect the phone to the PC with a USB cable and tap **Allow** on the phone.
-4. On the PC, in the folder with the APK, run (`adb` comes with the Android SDK Platform-Tools):
-   ```
-   adb install -r OfflineSmsOrganizer-<version>.apk
-   ```
-
-### Option B: copy the APK file to the phone
-1. Copy the `OfflineSmsOrganizer-<version>.apk` file to the phone (USB, Google Drive, or WhatsApp to yourself).
-2. If Samsung blocks the install: **Settings › Security and privacy › Auto Blocker**: turn it off.
-   You can turn it back on after installing.
-3. Tap the file and allow "Install unknown apps" for the app you opened it from.
-
-**If Google Play Protect says "App blocked to protect your device":** this is Google's fraud protection in
-India. It blocks any app that reads SMS when it's installed from a file, browser or chat app, and it has no
-"Install anyway" button. Use Option A (USB) instead, because that route isn't blocked. If you can't use USB:
-open **Play Store › your profile picture › Play Protect › ⚙ › Scan apps with Play Protect**, turn it off,
-install, then turn it back on straight away.
-
-**If Android says SMS permission is a "Restricted setting":** open **Settings › Apps › Offline SMS Organizer**,
-tap **⋮** (top right) › **Allow restricted settings**, then go back to the app and allow again.
+Follow **[Install it, step by step](README.md#install-it-step-by-step)** in the README. It covers every setting to change on
+the phone, and what to do [if something blocks you](README.md#if-something-blocks-you).
 
 ---
 
@@ -56,7 +34,7 @@ tap **⋮** (top right) › **Allow restricted settings**, then go back to the a
    - **Already in the app**: duplicates, which are skipped
    - **Errors**: should be 0
 3. Check the result: **Settings (gear icon) › Messages on this phone**. It compares the number of messages on the phone
-   with the number in the app and shows **✓ Every message on the phone is in the app** when they match.
+   with the number in the app and shows **✓ Every SMS on the phone is in the app** when none is missing.
 4. Browse the tabs and search for a few old messages you know exist.
 
 **Your messages in Microsoft SMS Organizer:** Microsoft's app keeps the actual messages in Android's shared SMS
@@ -138,7 +116,7 @@ Messages received or sent with Offline SMS Organizer are stored in Android's sha
 The app checks every incoming SMS for common Indian scam patterns, on the phone (nothing is looked up online).
 - **"Looks like a scam"** (red) or **"Be careful"** (yellow) appears above a risky message and in the list, with the
   reasons in plain words, for example "A bank wouldn't message you from an ordinary mobile number".
-- **Clear scams** from ordinary mobile numbers go to the **Spam** tab without a notification. They are moved, never
+- **Clear scams** from numbers that aren't in your contacts go to the **Spam** tab without a notification. They are moved, never
   deleted. If one is genuine, open it › **⋮ › Move to category…**.
 - **Picture messages with an app file (APK)** show "App file (APK) · blocked for your safety" and can't be opened
   from the app.
@@ -185,10 +163,10 @@ README). Back both up somewhere private, such as a pen drive, and never commit, 
 | Problem | Fix |
 |---|---|
 | "App not installed" | Uninstall any older copy signed with a different key, or check that you have free space. |
-| Install blocked by Samsung | Turn off **Auto Blocker** (Settings › Security and privacy). |
-| "App blocked to protect your device" (Play Protect) | Install over USB (Option A), or pause Play Protect scanning while installing. |
+| Install blocked by Samsung | Turn off **Auto Blocker** (Settings › Security and privacy), then turn it back on after installing. |
+| "App blocked to protect your device" (Play Protect) | [Install over USB](README.md#install-it-step-by-step). |
 | Can't allow SMS permission ("Restricted setting") | App info › ⋮ › **Allow restricted settings**, then allow again. |
-| Message counts don't match | Settings › Messages on this phone › **Re-scan phone**. Drafts and messages you deleted in this app aren't counted. |
+| "… phone messages aren't in the app" | Settings › Messages on this phone › **Re-scan phone**. If the number stays the same, they're exact duplicates or messages you deleted in this app. |
 | OTP notifications arrive late | Turn off battery optimization (Settings › Notifications & reliability) and add the app to **Never sleeping apps**. |
 | No notifications in Preview mode | Check **Settings › Notifications & reliability › Notify even when not the default SMS app** is on, and that notifications are allowed for the app. |
 | Two notifications for each message | In Preview mode your current SMS app notifies too. Turn off one of them, for example **Notify even when not the default SMS app** in this app's Settings. |
@@ -197,7 +175,7 @@ README). Back both up somewhere private, such as a pen drive, and never commit, 
 
 ---
 
-## 8. What works and what doesn't (version 0.9.1)
+## 8. What works and what doesn't (version 0.9.2)
 
 **Covered by automated tests:**
 - Copying messages, skipping duplicates, keeping exact timestamps, skipping messages you deleted
@@ -272,6 +250,12 @@ apart. It never makes calls.
 with conversations blurred underneath, frosted top bar and message box in a chat, solid message cards and bubbles,
 and switching it on and off in Settings without restarting. Still to see on real phones: smoothness while scrolling
 on older or cheaper phones.
+
+**Second review (0.9.2):** the whole code was read again before announcing the app, and 16 bugs were fixed (see the
+[changelog](CHANGELOG.md)). On the emulator: the missed-message bug was reproduced in 0.9.1 and gone in 0.9.2, deleting a
+conversation removed only its own message from the phone, the app lock appeared after a theme change in the background,
+an update from 0.9.1 kept all data, and a clean install copied 21 of 21 messages with 0 errors. The Android 12 and 13
+fix is checked by the build tools; it hasn't been run on a phone with those versions.
 
 **Security review (0.8.1):** before open-sourcing, the whole source was reviewed for security problems. Fixed: a long
 specially-made SMS (like "a.a.a.a…") could crash the app through the link checker; Smart Switch could copy the app's

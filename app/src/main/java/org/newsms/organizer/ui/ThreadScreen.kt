@@ -57,9 +57,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
@@ -145,6 +143,7 @@ fun ThreadScreen(nav: NavModel, threadKey: String) {
         },
         bottomBar = {
             Composer(
+                threadKey = threadKey,
                 address = address,
                 isDefault = isDefault,
                 onMakeDefault = { },
@@ -198,7 +197,7 @@ fun ThreadScreen(nav: NavModel, threadKey: String) {
             title = { Text("Delete conversation?") },
             text = {
                 Text(
-                    "${messages.size} messages from $name will be deleted. " +
+                    "${messages.size} message${if (messages.size == 1) "" else "s"} from $name will be deleted. " +
                         if (isDefault) "They are also removed from the phone's SMS storage. This can't be undone."
                         else "They're removed from this app only; your current SMS app keeps its copy."
                 )
@@ -293,7 +292,7 @@ private fun shortTimeOfDay(millis: Long): String =
     java.text.SimpleDateFormat("h:mm a", java.util.Locale.getDefault()).format(java.util.Date(millis))
 
 @Composable
-private fun Composer(address: String, isDefault: Boolean, onMakeDefault: () -> Unit, glass: HazeState? = null) {
+private fun Composer(threadKey: String, address: String, isDefault: Boolean, onMakeDefault: () -> Unit, glass: HazeState? = null) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val makeDefault = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) {
@@ -319,7 +318,7 @@ private fun Composer(address: String, isDefault: Boolean, onMakeDefault: () -> U
                 TextButton(onClick = { DefaultSms.requestIntent(context)?.let { makeDefault.launch(it) } }) { Text("Make default") }
             }
             else -> {
-                var text by rememberSaveable(address) { mutableStateOf("") }
+                var text by rememberSaveable(threadKey) { mutableStateOf("") }
                 val sims = remember { Sims.list(context) }
                 var subId by remember { mutableStateOf(Graph.prefs.preferredSubId.takeIf { id -> sims.any { it.subId == id } } ?: sims.firstOrNull()?.subId ?: -1) }
                 Column(Modifier.padding(horizontal = 8.dp, vertical = 6.dp)) {
@@ -396,7 +395,6 @@ private fun CategoryDialog(current: Category?, onDismiss: () -> Unit, onChoose: 
 
 @Composable
 private fun MessageActionsDialog(m: Msg, isDefault: Boolean, onDismiss: () -> Unit, onDelete: () -> Unit, onRetry: () -> Unit) {
-    val clipboard = LocalClipboardManager.current
     val context = LocalContext.current
     var confirmDelete by remember { mutableStateOf(false) }
     if (confirmDelete) {
@@ -419,7 +417,7 @@ private fun MessageActionsDialog(m: Msg, isDefault: Boolean, onDismiss: () -> Un
         title = { Text(fullTime(m.date)) },
         text = {
             Column {
-                TextButton(onClick = { clipboard.setText(AnnotatedString(m.body)); context.toast("Copied"); onDismiss() }) { Text("Copy text") }
+                TextButton(onClick = { Notifier.copyText(context, m.body, sensitive = m.otp != null); onDismiss() }) { Text("Copy text") }
                 if (m.otp != null) TextButton(onClick = { Notifier.copyOtp(context, m.otp); onDismiss() }) { Text("Copy OTP ${m.otp}") }
                 if (m.type == SmsType.FAILED && isDefault) TextButton(onClick = onRetry) { Text("Retry sending") }
                 TextButton(onClick = { confirmDelete = true }) { Text("Delete…") }

@@ -179,7 +179,7 @@ class SmsReceivedReceiver : BroadcastReceiver() {
 /** The carrier says a picture or group message is waiting: download it (default SMS app only). */
 class MmsWapPushReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
-        if (!DefaultSms.isDefault(context)) return
+        if (intent.action != Telephony.Sms.Intents.WAP_PUSH_DELIVER_ACTION || !DefaultSms.isDefault(context)) return
         val pending = goAsync()
         Graph.scope.launch(Dispatchers.IO) {
             try { MmsDownloader.onWapPush(context, intent) } finally { pending.finish() }

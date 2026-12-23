@@ -46,7 +46,11 @@ object Sync {
             val prefs = Graph.prefs
             val after = if (full) 0L else prefs.lastSyncedSystemId
             val localMaxBefore = store.maxId()
-            val smsTotal = PhoneSms.count(context, after)
+            // Also re-check messages dated since a day before the last sync: Android can reuse a deleted
+            // message's id, so ids alone would miss a new message. Ones already copied are skipped.
+            val startedAt = System.currentTimeMillis()
+            val since = if (full) Long.MAX_VALUE else (prefs.lastSyncAt.takeIf { it > 0 } ?: startedAt) - 86_400_000L
+            val smsTotal = PhoneSms.count(context, after, since)
             val mmsAfter = if (full) 0L else prefs.lastSyncedMmsId
             val total = smsTotal + PhoneMms.count(context, mmsAfter)
             val rules = store.rules()
@@ -54,7 +58,7 @@ object Sync {
             var result = InsertResult.EMPTY
             var maxId = prefs.lastSyncedSystemId
             progress(0, total)
-            val errors = PhoneSms.read(context, after) { batch ->
+            val errors = PhoneSms.read(context, after, since) { batch ->
                 result += store.insertAll(batch.map { store.buildMsg(it, Source.PHONE, rules[org.newsms.organizer.core.Address.threadKey(it.address)]) })
                 read += batch.size
                 maxId = maxOf(maxId, batch.maxOf { it.systemId ?: 0L })
@@ -63,6 +67,7 @@ object Sync {
                 if (read % 5000 < batch.size) store.notifyChanged()
             }
             val smsRead = read
+            prefs.lastSyncAt = startedAt
             // Picture and group messages (MMS). Attachments stay in the phone's MMS storage.
             var mmsMax = prefs.lastSyncedMmsId
             val mmsErrors = PhoneMms.read(context, mmsAfter) { batch ->

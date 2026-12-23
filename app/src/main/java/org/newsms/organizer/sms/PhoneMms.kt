@@ -174,7 +174,7 @@ object PhoneMms {
                 ?.takeIf { it.isNotBlank() }?.let { out += Address.threadKey(it) }
         }
         out
-    }.getOrDefault(emptySet()).also { cachedOwn = it }
+    }.getOrDefault(emptySet()).also { if (it.isNotEmpty()) cachedOwn = it } // empty: maybe no permission yet
 
     @Volatile private var cachedOwn: Set<String>? = null
 

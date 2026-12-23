@@ -200,6 +200,21 @@ object Notifier {
         post(context, notificationId("failed:$threadKey"), b)
     }
 
+    /** The weekly backup keeps failing: say so, instead of letting someone believe they have backups. */
+    fun showBackupFailed(context: Context) {
+        val open = PendingIntent.getActivity(
+            context, 2, Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+        )
+        val b = NotificationCompat.Builder(context, CH_GENERAL)
+            .setSmallIcon(R.drawable.ic_stat_message)
+            .setContentTitle("Weekly backup didn't work")
+            .setContentText("Open Settings › Backup & restore and choose the backup folder again.")
+            .setContentIntent(open)
+            .setAutoCancel(true)
+        post(context, 7002, b)
+    }
+
     /** A picture message could not be downloaded after several tries. */
     fun showMmsFailed(context: Context, sender: String?) {
         val who = sender?.let { ContactNames.display(context, it) } ?: "someone"
@@ -220,14 +235,18 @@ object Notifier {
         NotificationManagerCompat.from(context).cancel(threadKey, ID_INCOMING)
     }
 
-    fun copyOtp(context: Context, otp: String) {
+    fun copyOtp(context: Context, otp: String) = copy(context, "OTP", otp, sensitive = true, "OTP copied")
+
+    fun copyText(context: Context, text: String, sensitive: Boolean) = copy(context, "Message", text, sensitive, "Copied")
+
+    private fun copy(context: Context, label: String, text: String, sensitive: Boolean, done: String) {
         val cm = context.getSystemService(ClipboardManager::class.java)
-        val clip = ClipData.newPlainText("OTP", otp).apply {
+        val clip = ClipData.newPlainText(label, text).apply {
             // Hide the code from clipboard previews (Android 13+).
-            description.extras = PersistableBundle().apply { putBoolean(ClipDescription.EXTRA_IS_SENSITIVE, true) }
+            if (sensitive) description.extras = PersistableBundle().apply { putBoolean(ClipDescription.EXTRA_IS_SENSITIVE, true) }
         }
         cm.setPrimaryClip(clip)
-        Toast.makeText(context, "OTP copied", Toast.LENGTH_SHORT).show()
+        Toast.makeText(context, done, Toast.LENGTH_SHORT).show()
     }
 
     const val ACTION_COPY_OTP = "copy_otp"
@@ -267,7 +286,9 @@ class NotificationActionReceiver : BroadcastReceiver() {
                 val pending = goAsync()
                 Graph.scope.launch(Dispatchers.IO) {
                     try {
-                        SmsActions.send(context, address, text, Graph.prefs.preferredSubId)
+                        // Reply from the SIM that received the message.
+                        val sim = Graph.store.lastReceivedSim(threadKey) ?: Graph.prefs.preferredSubId
+                        SmsActions.send(context, address, text, sim)
                         SmsActions.markThreadRead(context, threadKey)
                     } finally {
                         pending.finish()

@@ -106,7 +106,7 @@ object SmsXml {
                 '\n' -> sb.append("&#10;")
                 '\r' -> sb.append("&#13;")
                 '\t' -> sb.append("&#9;")
-                else -> if (ch < ' ') sb.append('�') else sb.append(ch)
+                else -> if (ch < ' ' || ch == '\uFFFE' || ch == '\uFFFF') sb.append('�') else sb.append(ch)
             }
         }
         return sb.toString()
