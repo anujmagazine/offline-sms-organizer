@@ -46,6 +46,13 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.graphics.Color
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Surface
+import androidx.compose.material3.TabRowDefaults
+import androidx.compose.material3.TopAppBarDefaults
+import dev.chrisbanes.haze.hazeSource
+import dev.chrisbanes.haze.rememberHazeState
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
@@ -77,18 +84,69 @@ fun HomeScreen(nav: NavModel) {
         Graph.resumeTick.value++
     }
 
+    val glass by Glass.enabled
+    val hazeState = rememberHazeState()
+
+    val notices: @Composable () -> Unit = {
+        if (!canRead) {
+            InfoCard(
+                "SMS permission is off",
+                "Allow SMS access in Settings so the app can show your messages.",
+                "Open settings"
+            ) { nav.push(Screen.Settings) }
+        } else if (!isDefault) {
+            InfoCard(
+                "Preview mode",
+                "You're viewing your messages. Your current SMS app still sends and receives. " +
+                    "Switch when you're happy with what you see.",
+                "Make default"
+            ) { DefaultSms.requestIntent(context)?.let { makeDefault.launch(it) } }
+        }
+    }
+    val tabRow: @Composable () -> Unit = {
+        PrimaryScrollableTabRow(
+            selectedTabIndex = tabIndex, edgePadding = 8.dp,
+            containerColor = if (glass) Color.Transparent else TabRowDefaults.primaryContainerColor,
+            divider = { if (!glass) HorizontalDivider() },
+        ) {
+            tabs.forEachIndexed { i, cat ->
+                val n = unread[cat] ?: 0
+                Tab(
+                    selected = i == tabIndex,
+                    onClick = { tabIndex = i },
+                    text = {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(cat?.label ?: "All")
+                            if (n > 0 && cat != Category.SPAM) {
+                                Spacer(Modifier.width(6.dp))
+                                Badge { Text(if (n > 999) "999+" else n.toString()) }
+                            }
+                        }
+                    },
+                )
+            }
+        }
+    }
+    val emptyText = if (filter == null) "No messages yet. Import them from Settings › Messages on this phone."
+        else "Nothing in ${filter.label}."
+
     Scaffold(
+        containerColor = if (glass) Color.Transparent else MaterialTheme.colorScheme.background,
         topBar = {
-            TopAppBar(
-                title = { Text("Messages") },
-                actions = {
-                    IconButton(onClick = { nav.push(Screen.Money) }) {
-                        Text("₹", style = MaterialTheme.typography.titleLarge, modifier = Modifier.semantics { contentDescription = "Money" })
-                    }
-                    IconButton(onClick = { nav.push(Screen.Search) }) { Icon(Icons.Default.Search, "Search") }
-                    IconButton(onClick = { nav.push(Screen.Settings) }) { Icon(Icons.Default.Settings, "Settings") }
-                },
-            )
+            Column(if (glass) Modifier.glassBar(hazeState) else Modifier) {
+                TopAppBar(
+                    title = { Text("Messages") },
+                    colors = if (glass) glassTopBarColors() else TopAppBarDefaults.topAppBarColors(),
+                    actions = {
+                        IconButton(onClick = { nav.push(Screen.Money) }) {
+                            Text("₹", style = MaterialTheme.typography.titleLarge, modifier = Modifier.semantics { contentDescription = "Money" })
+                        }
+                        IconButton(onClick = { nav.push(Screen.Search) }) { Icon(Icons.Default.Search, "Search") }
+                        IconButton(onClick = { nav.push(Screen.Settings) }) { Icon(Icons.Default.Settings, "Settings") }
+                    },
+                )
+                if (glass) tabRow()
+            }
         },
         floatingActionButton = {
             if (isDefault) {
@@ -100,56 +158,51 @@ fun HomeScreen(nav: NavModel) {
             }
         },
     ) { padding ->
-        Column(Modifier.padding(padding).fillMaxSize()) {
-            if (!canRead) {
-                InfoCard(
-                    "SMS permission is off",
-                    "Allow SMS access in Settings so the app can show your messages.",
-                    "Open settings"
-                ) { nav.push(Screen.Settings) }
-            } else if (!isDefault) {
-                InfoCard(
-                    "Preview mode",
-                    "You're viewing your messages. Your current SMS app still sends and receives. " +
-                        "Switch when you're happy with what you see.",
-                    "Make default"
-                ) { DefaultSms.requestIntent(context)?.let { makeDefault.launch(it) } }
-            }
-            PrimaryScrollableTabRow(selectedTabIndex = tabIndex, edgePadding = 8.dp) {
-                tabs.forEachIndexed { i, cat ->
-                    val n = unread[cat] ?: 0
-                    Tab(
-                        selected = i == tabIndex,
-                        onClick = { tabIndex = i },
-                        text = {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Text(cat?.label ?: "All")
-                                if (n > 0 && cat != Category.SPAM) {
-                                    Spacer(Modifier.width(6.dp))
-                                    Badge { Text(if (n > 999) "999+" else n.toString()) }
-                                }
-                            }
-                        },
-                    )
-                }
-            }
-            if (canRead && (filter == null || filter == Category.TRANSACTIONS)) BillsDueCard { nav.push(Screen.Money) }
-            if (conversations.isEmpty()) {
-                Box(Modifier.fillMaxSize().padding(32.dp), contentAlignment = Alignment.Center) {
-                    Text(
-                        if (filter == null) "No messages yet. Import them from Settings › Messages on this phone."
-                        else "Nothing in ${filter.label}.",
-                        style = MaterialTheme.typography.bodyLarge,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-            } else {
-                LazyColumn(contentPadding = PaddingValues(bottom = 88.dp)) {
+        if (glass) {
+            // Content runs under the glass header; the header blurs it.
+            Box(Modifier.fillMaxSize().hazeSource(hazeState)) {
+                GlassBackdrop()
+                LazyColumn(
+                    contentPadding = PaddingValues(top = padding.calculateTopPadding() + 6.dp, bottom = 96.dp),
+                ) {
+                    item { notices() }
+                    if (canRead && (filter == null || filter == Category.TRANSACTIONS)) item { BillsDueCard { nav.push(Screen.Money) } }
+                    if (conversations.isEmpty()) item {
+                        Text(
+                            emptyText, Modifier.fillMaxWidth().padding(32.dp),
+                            style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
                     items(conversations, key = { it.threadKey }) { conv ->
-                        ConversationRow(conv, showOtpButton = conv.otp != null) {
-                            nav.push(Screen.Thread(conv.threadKey))
+                        // Solid card: the conversation text never sits on glass.
+                        Surface(
+                            color = MaterialTheme.colorScheme.surface,
+                            shape = RoundedCornerShape(20.dp),
+                            border = androidx.compose.foundation.BorderStroke(0.5.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)),
+                            modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 4.dp),
+                        ) {
+                            ConversationRow(conv, showOtpButton = conv.otp != null) { nav.push(Screen.Thread(conv.threadKey)) }
                         }
-                        HorizontalDivider(Modifier.padding(start = 72.dp), thickness = 0.5.dp)
+                    }
+                }
+            }
+        } else {
+            Column(Modifier.padding(padding).fillMaxSize()) {
+                notices()
+                tabRow()
+                if (canRead && (filter == null || filter == Category.TRANSACTIONS)) BillsDueCard { nav.push(Screen.Money) }
+                if (conversations.isEmpty()) {
+                    Box(Modifier.fillMaxSize().padding(32.dp), contentAlignment = Alignment.Center) {
+                        Text(emptyText, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                } else {
+                    LazyColumn(contentPadding = PaddingValues(bottom = 88.dp)) {
+                        items(conversations, key = { it.threadKey }) { conv ->
+                            ConversationRow(conv, showOtpButton = conv.otp != null) {
+                                nav.push(Screen.Thread(conv.threadKey))
+                            }
+                            HorizontalDivider(Modifier.padding(start = 72.dp), thickness = 0.5.dp)
+                        }
                     }
                 }
             }

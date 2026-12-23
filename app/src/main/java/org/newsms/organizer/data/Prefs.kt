@@ -29,6 +29,11 @@ class Prefs(context: Context) {
         get() = sp.getBoolean("screen_protect", false)
         set(v) = sp.edit { putBoolean("screen_protect", v) }
 
+    /** Optional frosted-glass look for bars and controls. */
+    var glass: Boolean
+        get() = sp.getBoolean("glass", false)
+        set(v) = sp.edit { putBoolean("glass", v) }
+
     var autoBackupFolder: String?
         get() = sp.getString("auto_backup_folder", null)
         set(v) = sp.edit { putString("auto_backup_folder", v) }

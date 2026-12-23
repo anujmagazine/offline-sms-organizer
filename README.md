@@ -45,6 +45,11 @@ It's tuned for India (DLT sender IDs, Indian bank SMS, Indian scam patterns), bu
 - Optional weekly automatic backups to a folder you choose, keeping only the last few files.
 - Optional password protection (AES-256-GCM; the password itself is never stored).
 
+**Look**
+- Follows your phone's colours (Material You) and dark mode.
+- Optional **glass look**: frosted-glass bars over a soft colour background on the home and chat screens. Message
+  text, OTPs and scam warnings stay on solid backgrounds. Turn it on in **Settings › Look**.
+
 **Picture and group messages (MMS)**
 - Receives photos and group messages. Android's own MMS service downloads them; the app still has no internet access.
 
@@ -192,6 +197,9 @@ All code is in `app/src/main/java/org/newsms/organizer/`; tests are in `app/src/
 | `backup` | XML backup import and export, weekly backup worker |
 | `notify` | Notifications and their buttons (Copy OTP, Reply, Mark read), bill reminders, MMS retries |
 | `ui` | Jetpack Compose screens |
+
+Third-party libraries are AndroidX/Jetpack Compose and [Haze](https://github.com/chrisbanes/haze) (glass blur), all
+under the Apache 2.0 licence, which is compatible with the GPL v3. None of them can reach the internet.
 
 The phone's SMS storage (Android's Telephony provider) stays the master copy. The app's own database adds
 categories, OTPs, search, your sender choices, and messages imported from backup files.

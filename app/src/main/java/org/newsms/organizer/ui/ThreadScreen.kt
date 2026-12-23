@@ -1,5 +1,11 @@
 package org.newsms.organizer.ui
 
+import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.ui.graphics.Color
+import dev.chrisbanes.haze.HazeState
+import dev.chrisbanes.haze.hazeSource
+import dev.chrisbanes.haze.rememberHazeState
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -87,13 +93,19 @@ fun ThreadScreen(nav: NavModel, threadKey: String) {
     var chooseCategory by remember { mutableStateOf(false) }
     var selected by remember { mutableStateOf<Msg?>(null) }
 
+    val glass by Glass.enabled
+    val hazeState = rememberHazeState()
+
     LaunchedEffect(threadKey, messages.count { !it.read }) {
         if (messages.any { !it.read && it.incoming }) SmsActions.markThreadRead(context, threadKey)
     }
 
     Scaffold(
+        containerColor = if (glass) Color.Transparent else MaterialTheme.colorScheme.background,
         topBar = {
             TopAppBar(
+                modifier = if (glass) Modifier.glassBar(hazeState) else Modifier,
+                colors = if (glass) glassTopBarColors() else TopAppBarDefaults.topAppBarColors(),
                 navigationIcon = {
                     IconButton(onClick = { nav.pop() }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") }
                 },
@@ -136,13 +148,20 @@ fun ThreadScreen(nav: NavModel, threadKey: String) {
                 address = address,
                 isDefault = isDefault,
                 onMakeDefault = { },
+                glass = if (glass) hazeState else null,
             )
         },
     ) { padding ->
+      // In the glass look the messages scroll under the frosted bars; otherwise they sit between them.
+      Box(if (glass) Modifier.fillMaxSize().hazeSource(hazeState) else Modifier.fillMaxSize()) {
+        if (glass) GlassBackdrop()
         LazyColumn(
-            Modifier.padding(padding).fillMaxSize(),
+            if (glass) Modifier.fillMaxSize() else Modifier.padding(padding).fillMaxSize(),
             reverseLayout = true,
-            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+            contentPadding = if (glass) PaddingValues(
+                start = 12.dp, end = 12.dp,
+                top = padding.calculateTopPadding() + 8.dp, bottom = padding.calculateBottomPadding() + 8.dp,
+            ) else PaddingValues(horizontal = 12.dp, vertical = 8.dp),
         ) {
             val reversed = messages.asReversed()
             items(reversed.size, key = { reversed[it].id }) { i ->
@@ -150,14 +169,27 @@ fun ThreadScreen(nav: NavModel, threadKey: String) {
                 val older = reversed.getOrNull(i + 1)
                 Bubble(m, onLongPress = { selected = m })
                 if (older == null || dayHeader(older.date) != dayHeader(m.date)) {
-                    Text(
-                        dayHeader(m.date), Modifier.fillMaxWidth().padding(vertical = 8.dp),
-                        textAlign = TextAlign.Center, style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
+                    if (glass) {
+                        // A small solid pill, so the date stays readable on the colour background.
+                        Box(Modifier.fillMaxWidth().padding(vertical = 8.dp), contentAlignment = Alignment.Center) {
+                            Surface(color = MaterialTheme.colorScheme.surface.copy(alpha = 0.85f), shape = RoundedCornerShape(50)) {
+                                Text(
+                                    dayHeader(m.date), Modifier.padding(horizontal = 12.dp, vertical = 3.dp),
+                                    style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                        }
+                    } else {
+                        Text(
+                            dayHeader(m.date), Modifier.fillMaxWidth().padding(vertical = 8.dp),
+                            textAlign = TextAlign.Center, style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
                 }
             }
         }
+      }
     }
 
     if (confirmDeleteThread) {
@@ -261,13 +293,17 @@ private fun shortTimeOfDay(millis: Long): String =
     java.text.SimpleDateFormat("h:mm a", java.util.Locale.getDefault()).format(java.util.Date(millis))
 
 @Composable
-private fun Composer(address: String, isDefault: Boolean, onMakeDefault: () -> Unit) {
+private fun Composer(address: String, isDefault: Boolean, onMakeDefault: () -> Unit, glass: HazeState? = null) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val makeDefault = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) {
         Graph.resumeTick.value++
     }
-    Surface(tonalElevation = 3.dp, modifier = Modifier.navigationBarsPadding().imePadding()) {
+    Surface(
+        tonalElevation = if (glass != null) 0.dp else 3.dp,
+        color = if (glass != null) Color.Transparent else MaterialTheme.colorScheme.surface,
+        modifier = (if (glass != null) Modifier.glassBar(glass) else Modifier).navigationBarsPadding().imePadding(),
+    ) {
         when {
             !Address.canReply(address) -> Text(
                 if (org.newsms.organizer.data.Attachments.isGroupAddress(address)) "Replying to group messages isn't supported yet."
@@ -293,6 +329,10 @@ private fun Composer(address: String, isDefault: Boolean, onMakeDefault: () -> U
                             value = text, onValueChange = { text = it },
                             placeholder = { Text("Message") },
                             modifier = Modifier.weight(1f), maxLines = 5,
+                            colors = if (glass != null) OutlinedTextFieldDefaults.colors(
+                                focusedContainerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.9f),
+                                unfocusedContainerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.8f),
+                            ) else OutlinedTextFieldDefaults.colors(),
                         )
                         IconButton(
                             enabled = text.isNotBlank(),

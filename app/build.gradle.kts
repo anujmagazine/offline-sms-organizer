@@ -22,8 +22,8 @@ android {
         applicationId = "org.newsms.organizer"
         minSdk = 31
         targetSdk = 36
-        versionCode = 11
-        versionName = "0.8.2"
+        versionCode = 12
+        versionName = "0.9.0"
     }
 
     signingConfigs {
@@ -92,6 +92,8 @@ dependencies {
     implementation("androidx.work:work-runtime-ktx:2.10.3")
     implementation("androidx.biometric:biometric:1.1.0")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.10.2")
+    // Glass blur for the optional glass look (Apache-2.0, no network access).
+    implementation("dev.chrisbanes.haze:haze:1.6.10")
 
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.robolectric:robolectric:4.14.1")

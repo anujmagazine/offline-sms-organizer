@@ -303,6 +303,22 @@ fun SettingsScreen(nav: NavModel) {
                 OutlinedButton(onClick = { nav.push(Screen.Money) }) { Text("Open spending and bills") }
             }
 
+            Section("Look") {
+                val glassOn by Glass.enabled
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text("Glass look (preview)", fontWeight = FontWeight.Medium)
+                        Text(
+                            "Frosted-glass bars over a soft colour background on the home and chat screens. " +
+                                "Messages, OTPs and scam warnings stay on solid backgrounds so they're easy to read. " +
+                                "Uses a little more battery.",
+                            style = MaterialTheme.typography.bodySmall,
+                        )
+                    }
+                    Switch(checked = glassOn, onCheckedChange = { Glass.set(it) })
+                }
+            }
+
             Section("Privacy") {
                 val canLock = remember {
                     BiometricManager.from(context).canAuthenticate(

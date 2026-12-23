@@ -123,6 +123,8 @@ Messages received or sent with Offline SMS Organizer are stored in Android's sha
 - **Delete:** long-press a message, or **⋮ › Delete conversation**. The app always asks first.
 - **Dual SIM:** choose the SIM above the message box. Your choice is remembered.
 - **App lock:** Settings › Privacy › App lock (fingerprint or screen lock).
+- **Glass look:** Settings › Look › Glass look. Frosted-glass bars over a soft colour background on the home and
+  chat screens; messages, OTPs and scam warnings stay on solid backgrounds. Uses a little more battery. Off by default.
 - **Hide from screen sharing:** Settings › Privacy › Hide from screen sharing. The app then shows as a black screen
   to screen-sharing apps (AnyDesk, TeamViewer and similar), screen recordings and screenshots, and in the recent-apps
   preview. Scammers often ask you to "share your screen so I can help" and then watch your OTPs; with this on they
@@ -195,7 +197,7 @@ README). Back both up somewhere private, such as a pen drive, and never commit, 
 
 ---
 
-## 8. What works and what doesn't (version 0.8.2)
+## 8. What works and what doesn't (version 0.9.0)
 
 **Covered by automated tests:**
 - Copying messages, skipping duplicates, keeping exact timestamps, skipping messages you deleted
@@ -265,6 +267,11 @@ apart. It never makes calls.
 - **RCS chat** (Google Messages' "chat" mode): Android gives other apps no access to it.
 - Microsoft's server features: live train/flight status, cloud spam lists, names for unknown numbers.
 - Importing backup files adds messages to this app only. It doesn't write them back into the phone's SMS storage.
+
+**Glass look (0.9.0):** checked on the emulator in light and dark mode: frosted top bar and tabs on the home screen
+with conversations blurred underneath, frosted top bar and message box in a chat, solid message cards and bubbles,
+and switching it on and off in Settings without restarting. Still to see on real phones: smoothness while scrolling
+on older or cheaper phones.
 
 **Security review (0.8.1):** before open-sourcing, the whole source was reviewed for security problems. Fixed: a long
 specially-made SMS (like "a.a.a.a…") could crash the app through the link checker; Smart Switch could copy the app's

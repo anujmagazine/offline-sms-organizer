@@ -74,6 +74,7 @@ object Graph {
         money = MoneyStore(db)
         prefs = Prefs(app)
         backupKey = org.newsms.organizer.data.BackupKey(app)
+        org.newsms.organizer.ui.Glass.load()
     }
 
     fun hasPermission(permission: String) =
