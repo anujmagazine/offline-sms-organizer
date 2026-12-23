@@ -124,6 +124,20 @@ Messages received or sent with Offline SMS Organizer are stored in Android's sha
   they stay in the phone's SMS storage and in backups. **Archived OTPs** lists them, with **Restore** and **Restore all**.
   A restored OTP is never archived again automatically.
 
+### Scam warnings
+The app checks every incoming SMS for common Indian scam patterns, on the phone (nothing is looked up online).
+- **"Looks like a scam"** (red) or **"Be careful"** (yellow) appears above a risky message and in the list, with the
+  reasons in plain words, for example "A bank wouldn't message you from an ordinary mobile number".
+- **Clear scams** from ordinary mobile numbers go to the **Spam** tab without a notification. They are moved, never
+  deleted. If one is genuine, open it › **⋮ › Move to category…**.
+- **Links** are underlined, and risky ones are red. Tapping a link never opens it straight away: you first see the real
+  website name and any warning signs (short links, app files, lookalike bank sites). Risky links default to **Don't open**.
+- **Who sent it:** the conversation header says **Registered sender · Transactional / Service / Promotional / Government**
+  for businesses registered in India, or **Number from outside India**.
+- **OTP notifications** say "Never share this code".
+- It's a helper, not a guarantee: it can miss a new kind of scam or warn about a genuine message.
+  If you've lost money, call **1930** (national cyber-crime helpline) straight away.
+
 ### Money: spending and bills
 Tap **₹** at the top of the home screen. Totals are kept on this screen only, never on the home screen; the home screen just shows a reminder card when a bill is due in the next 3 days.
 - **Spent and received this month**, worked out from bank and card SMS in your Transactions tab. Use ‹ › to see other months.
@@ -169,7 +183,7 @@ You'd then need to restore from your backup file. Never share them or publish th
 
 ---
 
-## 8. What works and what doesn't (version 0.6.1)
+## 8. What works and what doesn't (version 0.7.0)
 
 **Built and tested on this PC (automated tests):**
 - Copying messages, skipping duplicates, keeping exact timestamps, skipping messages you deleted
@@ -216,6 +230,13 @@ files. On the emulator: setting the password, a protected weekly backup (no read
 independent script on the PC decrypting it with the password and rejecting a wrong one, restoring on the same phone
 without a password, restoring "as a new phone" with the password, a clear message for a wrong password, and
 "Last 2" removing only older backups while leaving other files in the folder alone.
+
+**Scam warnings (0.7.0):** 25 automated tests use made-up messages modelled on common Indian scams (KYC/account
+block, power disconnection, e-challan app files, OTP-by-mistake, PIN-to-receive, lookalike bank sites, parcel links,
+reward points, job offers, foreign lottery) and on genuine bank, OTP, bill, promo and friend messages that must not be
+flagged. On the emulator: scams moved to Spam with their warning, a friend's link not flagged, the link check before
+opening, and "Never share this code" on an OTP notification. Still to see on your Samsung: how often real messages
+are flagged; tell me about any wrong warning or missed scam so the rules can be tuned.
 
 Note: for the "Phone" permission, Android says "make and manage phone calls". The app uses it only to tell your SIM cards
 apart. It never makes calls.

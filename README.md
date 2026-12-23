@@ -8,6 +8,9 @@ A private, offline SMS app for Android. It's a replacement for Microsoft SMS Org
 - One-tap OTP copy from the notification, the OTP tab or the message
 - **Money:** monthly spending and income from bank SMS, upcoming bills with due dates, and bill reminders,
   all worked out on the phone
+- **Scam warnings** for common Indian SMS scams (fake KYC/account-block, power disconnection, e-challan and
+  parcel links, app-file links, OTP and PIN tricks, prizes and job offers), all checked on the phone.
+  Links show their real website before opening, and OTP notifications say "Never share this code"
 - Optional archiving of old OTPs (hidden, never deleted, restorable)
 - Receives picture and group messages (MMS) with photos, downloaded by Android itself (the app still has no internet access)
 - Full-text search, dual SIM, block senders, fingerprint app lock
@@ -47,4 +50,5 @@ categories, OTPs, search, sender choices, and messages imported from backup file
 ## Known limitations
 
 MMS (pictures and group messages) can be received but not sent yet. RCS isn't available to third-party apps. Spending totals are approximate: they depend on the
-bank sending an SMS in a recognised format.
+bank sending an SMS in a recognised format. Scam warnings are a helper, not a guarantee: they look only at the
+message itself (no online lookups), so they can miss a new kind of scam or occasionally warn about a genuine message.

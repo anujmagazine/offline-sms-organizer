@@ -106,15 +106,25 @@ object Notifier {
             Category.PROMOTIONS -> CH_PROMOTIONS
             Category.SPAM -> return
         }
-        val title = if (latest.otp != null) "OTP ${latest.otp} · $name" else name
+        val scam = org.newsms.organizer.core.ScamCheck.check(latest.address, latest.body, latest.incoming)
+        val title = when {
+            scam?.level == org.newsms.organizer.core.ScamCheck.Level.DANGER -> "⚠ Looks like a scam · $name"
+            scam != null -> "⚠ Be careful · $name"
+            latest.otp != null -> "OTP ${latest.otp} · $name"
+            else -> name
+        }
         fun line(m: org.newsms.organizer.data.Msg) =
             (m.sender?.let { ContactNames.display(context, it) + ": " } ?: "") + m.displayText
-        val text = if (msgs.size > 1) msgs.joinToString("\n") { line(it) } else line(latest)
+        val otpGuard = "Never share this code with anyone, even someone who says they're from your bank."
+        val text = (if (msgs.size > 1) msgs.joinToString("\n") { line(it) } else line(latest)) +
+            (if (latest.otp != null) "\n\n$otpGuard" else "") +
+            (scam?.let { "\n\n⚠ " + it.reasons.first() } ?: "")
         val b = NotificationCompat.Builder(context, channel)
             .setSmallIcon(R.drawable.ic_stat_message)
             .setContentTitle(title)
             .setContentText(line(latest))
             .setStyle(NotificationCompat.BigTextStyle().bigText(text))
+            .setSubText(if (latest.otp != null) "Never share this code" else null)
             .setWhen(latest.date)
             .setShowWhen(true)
             .setNumber(Graph.store.unreadIncoming(threadKey, limit = 999).size)

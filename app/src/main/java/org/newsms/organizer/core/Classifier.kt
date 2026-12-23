@@ -7,7 +7,8 @@ package org.newsms.organizer.core
  *  1. The user's own choice for the sender (blocked, or a chosen category).
  *  2. An OTP code in the message.
  *  3. The Indian DLT header suffix (-P promotional, -S service, -T transactional, -G government).
- *  4. Keyword scores for transactions, promotions and spam.
+ *  4. Clear scams (see [ScamCheck]) from unregistered senders go to Spam.
+ *  5. Keyword scores for transactions, promotions and spam.
  */
 object Classifier {
     data class Result(val category: Category, val otp: String?)
@@ -39,6 +40,12 @@ object Classifier {
         if (otp != null) return Result(Category.OTP, otp)
 
         rule?.category?.let { return Result(it, null) }
+
+        // Clear scams from senders that aren't registered businesses go to Spam (no notification).
+        // They are only moved, never deleted, and still show their warning there.
+        if (incoming && ScamCheck.senderKind(address) != ScamCheck.SenderKind.REGISTERED &&
+            ScamCheck.check(address, body)?.level == ScamCheck.Level.DANGER
+        ) return Result(Category.SPAM, null)
 
         if (!incoming) {
             return Result(if (Address.isPhoneNumber(address)) Category.PERSONAL else Category.TRANSACTIONS, null)

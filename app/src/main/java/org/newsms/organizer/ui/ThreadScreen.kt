@@ -104,6 +104,7 @@ fun ThreadScreen(nav: NavModel, threadKey: String) {
                         val sub = listOfNotNull(
                             if (group) "Group · ${address.split(',').count { it.isNotBlank() } + 1} people"
                             else address.takeIf { it.trim() != name },
+                            org.newsms.organizer.core.ScamCheck.senderLabel(address),
                             category?.label,
                             "Blocked".takeIf { rule?.blocked == true },
                         ).joinToString(" · ")
@@ -228,8 +229,10 @@ private fun Bubble(m: Msg, onLongPress: () -> Unit) {
                     Text(senderName, style = MaterialTheme.typography.labelMedium, color = colors.primary,
                         modifier = Modifier.padding(bottom = 2.dp))
                 }
+                val scam = remember(m.id, m.body) { org.newsms.organizer.core.ScamCheck.check(m.address, m.body, m.incoming) }
+                if (scam != null) ScamBanner(scam)
                 if (m.mmsId != null) MmsAttachments(m.mmsId)
-                if (m.body.isNotEmpty() || m.mmsId == null) Text(m.body, style = MaterialTheme.typography.bodyLarge)
+                if (m.body.isNotEmpty() || m.mmsId == null) MessageText(m.body, flagged = scam != null)
                 if (m.otp != null) {
                     FilledTonalButton(
                         onClick = { Notifier.copyOtp(context, m.otp) },

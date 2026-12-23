@@ -182,6 +182,17 @@ fun ConversationRow(conv: Conversation, showOtpButton: Boolean, onClick: () -> U
                 color = if (bold) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
                 fontWeight = if (bold) FontWeight.SemiBold else FontWeight.Normal,
             )
+            val scam = remember(conv.address, conv.snippet, conv.type) {
+                org.newsms.organizer.core.ScamCheck.check(conv.address, conv.snippet, conv.type == SmsType.INBOX)
+            }
+            if (scam != null) {
+                Text(
+                    if (scam.level == org.newsms.organizer.core.ScamCheck.Level.DANGER) "⚠ Looks like a scam" else "⚠ Be careful",
+                    style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold,
+                    color = if (scam.level == org.newsms.organizer.core.ScamCheck.Level.DANGER) MaterialTheme.colorScheme.error else androidx.compose.ui.graphics.Color(0xFF8A6100),
+                    modifier = Modifier.padding(top = 2.dp),
+                )
+            }
             if (showOtpButton && conv.otp != null) {
                 FilledTonalButton(
                     onClick = { Notifier.copyOtp(context, conv.otp) },
