@@ -362,8 +362,9 @@ fun SettingsScreen(nav: NavModel) {
                     OutlinedButton(onClick = { nav.push(Screen.ArchivedOtps) }) { Text("Archived OTPs ($archivedCount)") }
                 }
                 Text(
-                    "This app has no internet permission, so it cannot send your messages anywhere. " +
-                        "You can check: App info › Permissions.",
+                    "This app has no internet permission, so Android won't let it send your messages anywhere. " +
+                        "Android's settings screens don't list that permission, but anyone can confirm it in the " +
+                        "app's public source code, where every build is checked for it.",
                     style = MaterialTheme.typography.bodySmall,
                 )
             }

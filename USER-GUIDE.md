@@ -195,7 +195,7 @@ README). Back both up somewhere private, such as a pen drive, and never commit, 
 
 ---
 
-## 8. What works and what doesn't (version 0.8.1)
+## 8. What works and what doesn't (version 0.8.2)
 
 **Covered by automated tests:**
 - Copying messages, skipping duplicates, keeping exact timestamps, skipping messages you deleted
