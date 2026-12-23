@@ -82,3 +82,22 @@ object ContactNames {
 
     fun clear() = cache.clear()
 }
+
+/**
+ * Whether the phone is in a call right now: a normal phone call, or a WhatsApp/other internet
+ * call (those use MODE_IN_COMMUNICATION). Reads the audio mode only, so it needs no permission
+ * and learns nothing about who is on the call.
+ */
+object CallState {
+    fun onCall(context: Context): Boolean {
+        val am = context.getSystemService(android.media.AudioManager::class.java) ?: return false
+        return when (am.mode) {
+            android.media.AudioManager.MODE_IN_CALL,
+            android.media.AudioManager.MODE_IN_COMMUNICATION,
+            android.media.AudioManager.MODE_CALL_SCREENING,
+            android.media.AudioManager.MODE_CALL_REDIRECT,
+            android.media.AudioManager.MODE_COMMUNICATION_REDIRECT -> true
+            else -> false
+        }
+    }
+}

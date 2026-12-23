@@ -119,6 +119,10 @@ Messages received or sent with Offline SMS Organizer are stored in Android's sha
 - **Delete:** long-press a message, or **⋮ › Delete conversation**. The app always asks first.
 - **Dual SIM:** choose the SIM above the message box. Your choice is remembered.
 - **App lock:** Settings › Privacy › App lock (fingerprint or screen lock).
+- **Hide from screen sharing:** Settings › Privacy › Hide from screen sharing. The app then shows as a black screen
+  to screen-sharing apps (AnyDesk, TeamViewer and similar), screen recordings and screenshots, and in the recent-apps
+  preview. Scammers often ask you to "share your screen so I can help" and then watch your OTPs; with this on they
+  see nothing. While it's on you can't take screenshots of the app either. Off by default.
 - **Archive old OTPs:** Settings › Privacy › Archive old OTPs. Choose 1, 3, 7 or 30 days; the app shows how many
   will be archived and asks first. Archived OTPs leave your tabs, unread counts and search, but **nothing is deleted**:
   they stay in the phone's SMS storage and in backups. **Archived OTPs** lists them, with **Restore** and **Restore all**.
@@ -134,7 +138,10 @@ The app checks every incoming SMS for common Indian scam patterns, on the phone 
   website name and any warning signs (short links, app files, lookalike bank sites). Risky links default to **Don't open**.
 - **Who sent it:** the conversation header says **Registered sender · Transactional / Service / Promotional / Government**
   for businesses registered in India, or **Number from outside India**.
-- **OTP notifications** say "Never share this code".
+- **OTP notifications** say "Never share this code". If an OTP arrives **while you're on a call** (a phone call or a
+  WhatsApp-style internet call), the notification instead says **"On a call? Don't share this OTP"** and "If the caller
+  asked for this code, hang up. It's a scam." The code is still there when you expand the notification. The app only checks whether a call
+  is going on; it can't see who you're talking to and needs no extra permission.
 - It's a helper, not a guarantee: it can miss a new kind of scam or warn about a genuine message.
   If you've lost money, call **1930** (national cyber-crime helpline) straight away.
 
@@ -183,7 +190,7 @@ You'd then need to restore from your backup file. Never share them or publish th
 
 ---
 
-## 8. What works and what doesn't (version 0.7.0)
+## 8. What works and what doesn't (version 0.8.0)
 
 **Built and tested on this PC (automated tests):**
 - Copying messages, skipping duplicates, keeping exact timestamps, skipping messages you deleted
@@ -237,6 +244,12 @@ reward points, job offers, foreign lottery) and on genuine bank, OTP, bill, prom
 flagged. On the emulator: scams moved to Spam with their warning, a friend's link not flagged, the link check before
 opening, and "Never share this code" on an OTP notification. Still to see on your Samsung: how often real messages
 are flagged; tell me about any wrong warning or missed scam so the rules can be tuned.
+
+**Call and screen-sharing protection (0.8.0):** 4 automated tests check the OTP notification wording with and without a
+call. On the emulator: an OTP that arrived during a phone call showed the "On a call? Don't share this OTP" warning in
+place of the code, and an OTP after the call ended showed normally, and with "Hide from screen sharing" on, Android refused to capture the app's screen (it stayed on after
+restarting the app, and capturing worked again once switched off). Still to see on your
+Samsung: the warning during a real phone call and a WhatsApp call, and the black screen in a real screen-sharing app.
 
 Note: for the "Phone" permission, Android says "make and manage phone calls". The app uses it only to tell your SIM cards
 apart. It never makes calls.

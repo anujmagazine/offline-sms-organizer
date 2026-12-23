@@ -77,6 +77,7 @@ fun SettingsScreen(nav: NavModel) {
     var passwordFor by remember { mutableStateOf<android.net.Uri?>(null) }
     var keepBackups by remember { mutableStateOf(Graph.prefs.backupKeep) }
     var appLock by remember { mutableStateOf(Graph.prefs.appLock) }
+    var screenProtect by remember { mutableStateOf(Graph.prefs.screenProtect) }
     var notifyNotDefault by remember { mutableStateOf(Graph.prefs.notifyWhenNotDefault) }
     var billReminders by remember { mutableStateOf(Graph.prefs.billReminders) }
     var otpDays by remember { mutableStateOf(Graph.prefs.otpArchiveDays) }
@@ -318,6 +319,20 @@ fun SettingsScreen(nav: NavModel) {
                         )
                     }
                     Switch(checked = appLock, enabled = canLock, onCheckedChange = { appLock = it; Graph.prefs.appLock = it })
+                }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text("Hide from screen sharing", fontWeight = FontWeight.Medium)
+                        Text(
+                            "Shows this app as a black screen to screen-sharing apps (like AnyDesk or TeamViewer), " +
+                                "screen recordings and screenshots, so nobody watching your screen can see your OTPs. " +
+                                "You also can't take screenshots of the app while this is on.",
+                            style = MaterialTheme.typography.bodySmall,
+                        )
+                    }
+                    Switch(checked = screenProtect, onCheckedChange = {
+                        screenProtect = it; Graph.prefs.screenProtect = it; ScreenGuard.apply(context)
+                    })
                 }
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {

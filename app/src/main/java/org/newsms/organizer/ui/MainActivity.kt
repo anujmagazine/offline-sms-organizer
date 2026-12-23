@@ -66,6 +66,7 @@ class MainActivity : FragmentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        ScreenGuard.apply(this)
         if (nav.stack.isEmpty()) nav.reset(if (Graph.prefs.onboardingDone) Screen.Home else Screen.Onboarding)
         // Lock on a fresh start, and also when Android re-creates the screen after killing the app
         // in the background (savedInstanceState is then non-null but nobody has unlocked yet).
@@ -95,6 +96,7 @@ class MainActivity : FragmentActivity() {
 
     override fun onResume() {
         super.onResume()
+        ScreenGuard.apply(this)
         Graph.resumeTick.value++
         Graph.requestSync()
     }
@@ -177,5 +179,25 @@ fun LockScreen(onUnlock: () -> Unit) {
         Icon(Icons.Default.Lock, contentDescription = null, modifier = Modifier.size(48.dp))
         Text("Offline SMS Organizer is locked", style = MaterialTheme.typography.titleMedium)
         Button(onClick = onUnlock) { Text("Unlock") }
+    }
+}
+
+/**
+ * Optional protection against screen-sharing scams (AnyDesk, TeamViewer, "share your screen so I
+ * can help"). With FLAG_SECURE Android shows the app as a black screen to screen sharing, screen
+ * recording and screenshots, and hides it in the Recents preview.
+ */
+object ScreenGuard {
+    fun apply(activity: android.app.Activity) {
+        val flag = android.view.WindowManager.LayoutParams.FLAG_SECURE
+        if (Graph.prefs.screenProtect) activity.window.addFlags(flag) else activity.window.clearFlags(flag)
+    }
+
+    fun apply(context: android.content.Context) {
+        var c = context
+        while (c is android.content.ContextWrapper) {
+            if (c is android.app.Activity) { apply(c); return }
+            c = c.baseContext
+        }
     }
 }

@@ -24,6 +24,11 @@ class Prefs(context: Context) {
         get() = sp.getBoolean("app_lock", false)
         set(v) = sp.edit { putBoolean("app_lock", v) }
 
+    /** Hide the app's screens from screen sharing, screen recording, screenshots and Recents. */
+    var screenProtect: Boolean
+        get() = sp.getBoolean("screen_protect", false)
+        set(v) = sp.edit { putBoolean("screen_protect", v) }
+
     var autoBackupFolder: String?
         get() = sp.getString("auto_backup_folder", null)
         set(v) = sp.edit { putString("auto_backup_folder", v) }

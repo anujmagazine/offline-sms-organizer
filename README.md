@@ -11,6 +11,9 @@ A private, offline SMS app for Android. It's a replacement for Microsoft SMS Org
 - **Scam warnings** for common Indian SMS scams (fake KYC/account-block, power disconnection, e-challan and
   parcel links, app-file links, OTP and PIN tricks, prizes and job offers), all checked on the phone.
   Links show their real website before opening, and OTP notifications say "Never share this code"
+- **Call and screen-sharing scam protection:** an OTP that arrives during a phone or WhatsApp call gets a loud
+  "On a call? Don't share this OTP" warning, and an optional setting hides the app from screen-sharing apps,
+  screen recordings and screenshots
 - Optional archiving of old OTPs (hidden, never deleted, restorable)
 - Receives picture and group messages (MMS) with photos, downloaded by Android itself (the app still has no internet access)
 - Full-text search, dual SIM, block senders, fingerprint app lock

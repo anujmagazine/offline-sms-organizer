@@ -25,6 +25,7 @@ import org.newsms.organizer.core.Address
 import org.newsms.organizer.core.Category
 import org.newsms.organizer.core.MoneyBill
 import org.newsms.organizer.core.MoneyMath
+import org.newsms.organizer.core.OtpGuard
 import org.newsms.organizer.sms.ContactNames
 import org.newsms.organizer.sms.SmsActions
 import org.newsms.organizer.ui.MainActivity
@@ -107,24 +108,25 @@ object Notifier {
             Category.SPAM -> return
         }
         val scam = org.newsms.organizer.core.ScamCheck.check(latest.address, latest.body, latest.incoming)
-        val title = when {
+        val onCall = latest.otp != null && org.newsms.organizer.sms.CallState.onCall(context)
+        val scamTitle = when {
             scam?.level == org.newsms.organizer.core.ScamCheck.Level.DANGER -> "⚠ Looks like a scam · $name"
             scam != null -> "⚠ Be careful · $name"
-            latest.otp != null -> "OTP ${latest.otp} · $name"
-            else -> name
+            else -> null
         }
+        val title = OtpGuard.title(latest.otp, name, onCall, scamTitle)
         fun line(m: org.newsms.organizer.data.Msg) =
             (m.sender?.let { ContactNames.display(context, it) + ": " } ?: "") + m.displayText
-        val otpGuard = "Never share this code with anyone, even someone who says they're from your bank."
-        val text = (if (msgs.size > 1) msgs.joinToString("\n") { line(it) } else line(latest)) +
-            (if (latest.otp != null) "\n\n$otpGuard" else "") +
+        val text = OtpGuard.lead(latest.otp, onCall) +
+            (if (msgs.size > 1) msgs.joinToString("\n") { line(it) } else line(latest)) +
+            OtpGuard.note(latest.otp) +
             (scam?.let { "\n\n⚠ " + it.reasons.first() } ?: "")
         val b = NotificationCompat.Builder(context, channel)
             .setSmallIcon(R.drawable.ic_stat_message)
             .setContentTitle(title)
-            .setContentText(line(latest))
+            .setContentText(OtpGuard.collapsedText(latest.otp, onCall) ?: line(latest))
             .setStyle(NotificationCompat.BigTextStyle().bigText(text))
-            .setSubText(if (latest.otp != null) "Never share this code" else null)
+            .setSubText(OtpGuard.subText(latest.otp, onCall))
             .setWhen(latest.date)
             .setShowWhen(true)
             .setNumber(Graph.store.unreadIncoming(threadKey, limit = 999).size)
