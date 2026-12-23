@@ -95,8 +95,9 @@ the same file more than once.
 
 ## 4. Switch your default SMS app (when you're ready)
 
-Until you switch, the app is in **Preview mode**: it shows and organizes everything, but your current app still
-sends, receives and notifies.
+Until you switch, the app is in **Preview mode**: it shows and organizes everything and notifies you of new messages,
+but your current app still sends and receives them (and notifies too). The README has a
+[table of what works in each mode](README.md#preview-mode-vs-default-sms-app).
 
 **Suggested:** use Preview mode for a few days first, and check that new messages show up and the categories look right.
 
@@ -187,7 +188,8 @@ README). Back both up somewhere private, such as a pen drive, and never commit, 
 | Can't allow SMS permission ("Restricted setting") | App info › ⋮ › **Allow restricted settings**, then allow again. |
 | Message counts don't match | Settings › Messages on this phone › **Re-scan phone**. Drafts and messages you deleted in this app aren't counted. |
 | OTP notifications arrive late | Turn off battery optimization (Settings › Notifications & reliability) and add the app to **Never sleeping apps**. |
-| No notifications in Preview mode | Expected: your current default app shows them. Offline SMS Organizer notifies only once it's the default. |
+| No notifications in Preview mode | Check **Settings › Notifications & reliability › Notify even when not the default SMS app** is on, and that notifications are allowed for the app. |
+| Two notifications for each message | In Preview mode your current SMS app notifies too. Turn off one of them, for example **Notify even when not the default SMS app** in this app's Settings. |
 | A picture or group message doesn't arrive | Picture messages need **mobile data switched on** (they don't come over Wi-Fi). The app retries a few times; if it still fails you'll get a "Couldn't download a picture message" alert. Turn mobile data on and ask them to send it again. |
 | Can't reply to a bank/brand sender | Those senders (like VM-HDFCBK) can't receive SMS. That's normal. |
 
