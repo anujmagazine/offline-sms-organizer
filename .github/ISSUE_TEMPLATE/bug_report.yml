@@ -1,0 +1,38 @@
+name: Bug report
+description: Something doesn't work as expected
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        **Privacy first:** don't paste real messages, OTPs, phone numbers, account numbers or backup files.
+        If a message matters, rewrite it with made-up details (for example 9000000001, XX1234).
+        Security problems: please use **Security › Report a vulnerability** instead of a public issue.
+  - type: input
+    id: version
+    attributes:
+      label: App version
+      description: Settings › About
+      placeholder: "0.8.1"
+    validations:
+      required: true
+  - type: input
+    id: phone
+    attributes:
+      label: Phone and Android version
+      placeholder: "Samsung Galaxy S23, Android 15"
+  - type: dropdown
+    id: default
+    attributes:
+      label: Is Offline SMS Organizer your default SMS app?
+      options: ["Yes", "No (Preview mode)"]
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened, and what did you expect?
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce

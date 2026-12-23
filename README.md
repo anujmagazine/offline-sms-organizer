@@ -1,6 +1,13 @@
 # Offline SMS Organizer
 
-A private, offline SMS app for Android. It's a replacement for Microsoft SMS Organizer, which is being retired.
+[![Build](https://github.com/anujmagazine/offline-sms-organizer/actions/workflows/build.yml/badge.svg)](https://github.com/anujmagazine/offline-sms-organizer/actions/workflows/build.yml)
+[![License: GPL v3](https://img.shields.io/badge/License-GPLv3-blue.svg)](LICENSE)
+
+A private, offline SMS app for Android, built as a replacement for Microsoft SMS Organizer, which is being retired.
+Everything stays on your phone: the app has **no internet permission**, no accounts, no analytics and no ads.
+It's tuned for India (DLT sender IDs, Indian bank SMS, Indian scam patterns) but works anywhere.
+
+> Not affiliated with or endorsed by Microsoft. "SMS Organizer" is mentioned only to describe what this app replaces.
 
 - Copies your existing SMS history safely: read-only, duplicates skipped, exact timestamps kept
 - Sorts messages into Personal, Transactions, OTP, Promotions and Spam using offline rules
@@ -24,6 +31,21 @@ A private, offline SMS app for Android. It's a replacement for Microsoft SMS Org
 - **No internet permission.** Android itself guarantees the app can't send data anywhere.
 
 See [USER-GUIDE.md](USER-GUIDE.md) for installing, migrating, backing up and switching the default SMS app.
+
+## Install
+
+Android 12 or newer. Download the APK from [Releases](https://github.com/anujmagazine/offline-sms-organizer/releases)
+when one is published, or build it yourself (below). [USER-GUIDE.md](USER-GUIDE.md) walks through installing,
+copying your existing messages, backups and switching the default SMS app.
+
+## Privacy
+
+- The manifest removes the INTERNET permission, so Android itself blocks any network access, even from a library.
+- Messages, OTPs and phone numbers are never written to logs.
+- Android's cloud backup and phone-to-phone transfer are switched off for this app. Messages leave the phone only in
+  backup files you create, optionally password-protected.
+- Messages are never deleted without asking. Copying from the phone is read-only. Scam handling only moves messages
+  to Spam; OTP cleanup only archives them.
 
 ## Build
 
@@ -56,3 +78,18 @@ categories, OTPs, search, sender choices, and messages imported from backup file
 MMS (pictures and group messages) can be received but not sent yet. RCS isn't available to third-party apps. Spending totals are approximate: they depend on the
 bank sending an SMS in a recognised format. Scam warnings are a helper, not a guarantee: they look only at the
 message itself (no online lookups), so they can miss a new kind of scam or occasionally warn about a genuine message.
+
+## Contributing and security
+
+Bug reports and pull requests are welcome; see [CONTRIBUTING.md](CONTRIBUTING.md). **Never paste real messages,
+OTPs, phone numbers or backup files into issues.** To report a security problem privately, see
+[SECURITY.md](SECURITY.md).
+
+## License
+
+Copyright (C) 2026 Anuj Magazine
+
+This program is free software: you can redistribute it and/or modify it under the terms of the GNU General Public
+License as published by the Free Software Foundation, either version 3 of the License, or (at your option) any later
+version. It is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY; without even the implied
+warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See [LICENSE](LICENSE) for the full text.

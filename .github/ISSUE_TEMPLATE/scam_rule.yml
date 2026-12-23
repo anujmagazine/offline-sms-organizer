@@ -1,0 +1,27 @@
+name: Wrong scam warning or missed scam
+description: The app warned about a genuine message, or didn't warn about a scam
+labels: [scam-rules]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Rewrite the message with **made-up** names, numbers, links, codes and amounts, keeping the wording and
+        structure. Never paste a real OTP or account number.
+  - type: dropdown
+    id: kind
+    attributes:
+      label: What went wrong?
+      options: ["Genuine message was flagged", "Scam was not flagged"]
+    validations:
+      required: true
+  - type: input
+    id: sender
+    attributes:
+      label: Sender type
+      description: For example "registered sender like VM-XXXBNK-S", "Indian mobile number", "foreign number"
+  - type: textarea
+    id: message
+    attributes:
+      label: The message (with made-up details)
+    validations:
+      required: true

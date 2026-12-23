@@ -169,14 +169,11 @@ Tap **₹** at the top of the home screen. Totals are kept on this screen only, 
 ## 6. Updating the app later
 
 Install the new APK the same way. Your messages and settings stay, **as long as** the new version is signed with the
-same key. That key lives in `signing\` and `keystore.properties` in the project folder.
+same key as the one already installed. Android refuses an update signed with a different key; the only way round it is
+uninstalling, which erases the app's data (you'd then restore from your backup file).
 
-**Back up these two to a pen drive or private cloud storage now:**
-- `signing\new-sms-organizer-release.jks`
-- `keystore.properties`
-
-If they're lost, a future version can only be installed after uninstalling, which erases the app's data.
-You'd then need to restore from your backup file. Never share them or publish them online.
+**If you build the app yourself:** your signing key is the `.jks` file and `keystore.properties` you created (see the
+README). Back both up somewhere private, such as a pen drive, and never commit, share or publish them.
 
 ---
 
@@ -198,7 +195,7 @@ You'd then need to restore from your backup file. Never share them or publish th
 
 ## 8. What works and what doesn't (version 0.8.1)
 
-**Built and tested on this PC (automated tests):**
+**Covered by automated tests:**
 - Copying messages, skipping duplicates, keeping exact timestamps, skipping messages you deleted
 - XML backup import and export (round-trip is exact: special characters, emoji, line breaks), damaged-file handling, and 20,000 messages in about 5 seconds
 - Categorization and OTP detection on realistic Indian SMS examples
@@ -210,7 +207,7 @@ with the "Copy 482913" notification button, saving received messages to the phon
 (confirmed sent), the phone-vs-app count check (9 = 9, no duplicates), exporting a backup through the file picker,
 and installing an update without losing data or the default-app setting. No crashes.
 
-**Still to confirm on your Samsung:** real carrier SMS, dual SIM with two real SIMs, the notification Reply button,
+**Still to confirm on a real phone:** real carrier SMS, dual SIM with two real SIMs, the notification Reply button,
 Samsung battery behaviour, contact names, and Indian sender IDs with dashes (like "VM-HDFCBK-S").
 The emulator removes the dashes, but the automated tests cover them.
 
@@ -232,7 +229,7 @@ On the emulator, with a fake carrier server on the PC, the full chain worked: ca
 saved in the phone's storage → "received" reply to the carrier → notification "📷 Photo · …" → group conversation
 with photo and sender names → tap opens the photo. One part was simulated: the emulator can't send the carrier's
 notice over its radio, so a debug-only build handed it straight to the app (the release app doesn't contain this).
-**Still to confirm on your Samsung with a real Indian carrier (Jio/Airtel/Vi):** a real picture message arriving.
+**Still to confirm on a real phone with an Indian carrier (Jio/Airtel/Vi):** a real picture message arriving.
 Not yet: sending or replying with pictures, or replying to group messages. Picture messages aren't included in XML
 backups (they stay in the phone's storage).
 
@@ -248,14 +245,15 @@ without a password, restoring "as a new phone" with the password, a clear messag
 block, power disconnection, e-challan app files, OTP-by-mistake, PIN-to-receive, lookalike bank sites, parcel links,
 reward points, job offers, foreign lottery) and on genuine bank, OTP, bill, promo and friend messages that must not be
 flagged. On the emulator: scams moved to Spam with their warning, a friend's link not flagged, the link check before
-opening, and "Never share this code" on an OTP notification. Still to see on your Samsung: how often real messages
-are flagged; tell me about any wrong warning or missed scam so the rules can be tuned.
+opening, and "Never share this code" on an OTP notification. Still to see on real phones: how often real messages
+are flagged. Please report a wrong warning or a missed scam as a GitHub issue (rewrite the message with names,
+numbers, codes and account details removed) so the rules can be tuned.
 
 **Call and screen-sharing protection (0.8.0):** 4 automated tests check the OTP notification wording with and without a
 call. On the emulator: an OTP that arrived during a phone call showed the "On a call? Don't share this OTP" warning in
 place of the code, and an OTP after the call ended showed normally, and with "Hide from screen sharing" on, Android refused to capture the app's screen (it stayed on after
-restarting the app, and capturing worked again once switched off). Still to see on your
-Samsung: the warning during a real phone call and a WhatsApp call, and the black screen in a real screen-sharing app.
+restarting the app, and capturing worked again once switched off). Still to see on a
+real phone: the warning during a real phone call and a WhatsApp call, and the black screen in a real screen-sharing app.
 
 Note: for the "Phone" permission, Android says "make and manage phone calls". The app uses it only to tell your SIM cards
 apart. It never makes calls.
