@@ -362,4 +362,21 @@ class StoreAndBackupTest {
         println("Imported 20,000 messages in $ms ms")
         assertTrue("import too slow: $ms ms", ms < 60_000)
     }
+
+    // ---------- Security review (0.8.1) ----------
+
+    @Test fun backupWithDoctypeIsRefusedNotExpanded() {
+        val bomb = """<?xml version="1.0"?>
+            <!DOCTYPE smses [ <!ENTITY a "aaaaaaaaaa"> <!ENTITY b "&a;&a;&a;&a;&a;&a;&a;&a;&a;&a;"> <!ENTITY c "&b;&b;&b;&b;&b;&b;&b;&b;&b;&b;"> ]>
+            <smses count="1"><sms address="9000000001" date="1733650000000" type="1" body="&c;" read="1" /></smses>"""
+        val s = Backup.importStream(store, ByteArrayInputStream(bomb.toByteArray()))
+        assertNotNull(s.failure)
+        assertEquals(0, s.result.inserted)
+    }
+
+    @Test fun appFilesInPictureMessagesAreBlocked() {
+        assertTrue(org.newsms.organizer.ui.isAppFile(org.newsms.organizer.sms.MmsPart(1, "application/vnd.android.package-archive", null, null)))
+        assertTrue(org.newsms.organizer.ui.isAppFile(org.newsms.organizer.sms.MmsPart(2, "application/octet-stream", "Bank-KYC.APK", null)))
+        assertEquals(false, org.newsms.organizer.ui.isAppFile(org.newsms.organizer.sms.MmsPart(3, "image/jpeg", "photo.jpg", null)))
+    }
 }

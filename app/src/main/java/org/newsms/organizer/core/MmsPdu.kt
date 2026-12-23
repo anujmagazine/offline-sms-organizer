@@ -57,7 +57,16 @@ object MmsPdu {
 
     class Pdu(val headers: Headers, val parts: List<Part>)
 
-    fun parse(bytes: ByteArray): Pdu {
+    /** Parses a PDU. Malformed input (possibly from a stranger) always ends in MmsPduException, never a crash. */
+    fun parse(bytes: ByteArray): Pdu = try {
+        parseUnchecked(bytes)
+    } catch (e: MmsPduException) {
+        throw e
+    } catch (e: RuntimeException) {
+        throw MmsPduException("malformed: ${e.javaClass.simpleName}")
+    }
+
+    private fun parseUnchecked(bytes: ByteArray): Pdu {
         val r = Reader(bytes)
         var type = -1
         var txId: String? = null

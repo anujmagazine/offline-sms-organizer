@@ -13,21 +13,26 @@ object ScamCheck {
     data class Result(val level: Level, val reasons: List<String>)
 
     /** A web address found in a message, with its real website and anything risky about it. */
-    enum class Risk { APP_FILE, NUMBER_ADDRESS, SHORT_LINK, CHAT_LINK, ODD_ENDING, FAKE_BRAND }
+    enum class Risk { APP_FILE, NUMBER_ADDRESS, SHORT_LINK, CHAT_LINK, ODD_ENDING, FAKE_BRAND, HIDDEN_HOST, LOOKALIKE }
 
     data class Link(val start: Int, val end: Int, val text: String, val host: String, val kinds: Map<Risk, String>) {
         val risky get() = kinds.isNotEmpty()
         val risks: List<String> get() = kinds.values.toList()
-        val url: String get() = if (text.contains("://")) text else "https://$text"
+        /** Address to open. The scheme is lower-cased ("HTTPS://" would match no browser). */
+        val url: String get() = if (text.contains("://")) text.substringBefore("://").lowercase() + "://" + text.substringAfter("://")
+            else "https://$text"
     }
 
     // ---------- Links ----------
 
     private const val TLDS = "com|in|co\\.in|net|org|ly|me|gl|xyz|top|click|live|icu|buzz|shop|online|site|info|cc|tk|ml|ga|cf|gq|" +
         "link|app|io|sbi|vip|cyou|rest|biz|pw|ws|to|gd|at|id|gov\\.in|nic\\.in|bank\\.in"
+    // Bounded repeats on purpose: an unbounded repeated group overflows the stack on a long "a.a.a.a…" message,
+    // which a stranger could send to crash the app.
     private val linkRegex = Regex(
-        "(?i)(?<![@\\w.])((?:https?://|www\\.)[^\\s<>\"]+|(?:[a-z0-9-]+\\.)+(?:$TLDS)(?![a-z0-9-])(?:[/?#][^\\s<>\"]*)?)"
+        "(?i)(?<![@\\w.])((?:https?://|www\\.)[^\\s<>\"]+|(?:[a-z0-9-]{1,63}\\.){1,8}(?:$TLDS)(?![a-z0-9-])(?:[/?#][^\\s<>\"]*)?)"
     )
+    private val headerLike = Regex("^[A-Za-z]{2}-[A-Za-z0-9]{2,}$")
     private val ipHost = Regex("^\\d{1,3}(\\.\\d{1,3}){3}$")
 
     private val shorteners = setOf(
@@ -87,6 +92,10 @@ object ScamCheck {
         fun add(kind: Risk, why: String) { put(kind, why) }
         val path = text.substringAfter(host, "").lowercase()
         if (path.substringBefore('?').endsWith(".apk")) add(Risk.APP_FILE, "It downloads an app file (.apk). Installing apps from SMS links can let fraudsters read your OTPs.")
+        val authority = text.substringAfter("://", text).substringBefore('/').substringBefore('?').substringBefore('#')
+        if ('@' in authority) add(Risk.HIDDEN_HOST, "The real website is $host. The part before the @ is only there to fool you.")
+        if (host.any { it.code > 127 } || host.split('.').any { it.startsWith("xn--") })
+            add(Risk.LOOKALIKE, "The website name uses look-alike letters from another alphabet, a trick to copy real websites.")
         if (ipHost.matches(host)) add(Risk.NUMBER_ADDRESS, "It's a bare number address, not a real website name.")
         if (shorteners.any { isOrUnder(host, it) }) add(Risk.SHORT_LINK, "It's a short link that hides the real website.")
         if (chatLinks.any { isOrUnder(host, it) }) add(Risk.CHAT_LINK, "It opens a Telegram or WhatsApp chat with a stranger.")
@@ -159,7 +168,7 @@ object ScamCheck {
                 a.startsWith("00") && !digits.startsWith("0091")
             return if (foreign) SenderKind.FOREIGN_PHONE else SenderKind.PHONE
         }
-        if (Address.dltSuffix(a) != null || Regex("^[A-Za-z]{2}-[A-Za-z0-9]{2,}$").matches(a)) return SenderKind.REGISTERED
+        if (Address.dltSuffix(a) != null || headerLike.matches(a)) return SenderKind.REGISTERED
         return SenderKind.OTHER
     }
 
@@ -184,7 +193,7 @@ object ScamCheck {
         val registered = kind == SenderKind.REGISTERED
         val found = links(body)
         val apk = found.any { Risk.APP_FILE in it.kinds }
-        val fakeSite = found.any { Risk.FAKE_BRAND in it.kinds || Risk.NUMBER_ADDRESS in it.kinds }
+        val fakeSite = found.any { k -> listOf(Risk.FAKE_BRAND, Risk.NUMBER_ADDRESS, Risk.HIDDEN_HOST, Risk.LOOKALIKE).any { it in k.kinds } }
         val hiddenLink = found.any { it.risky }
         val pretends = impersonation.containsMatchIn(body)
         val pretendsWithLink = found.isNotEmpty() && (pretends || deliveryOrRefund.containsMatchIn(body))

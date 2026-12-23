@@ -31,6 +31,8 @@ object SmsXml {
         parser.setInput(input, null)
         var event = parser.eventType
         while (event != XmlPullParser.END_DOCUMENT) {
+            // Real SMS backups never have a DOCTYPE. Refusing it rules out entity-expansion tricks.
+            if (event == XmlPullParser.DOCDECL) throw java.io.IOException("unexpected DOCTYPE in backup file")
             if (event == XmlPullParser.START_TAG) {
                 when (parser.name) {
                     "smses" -> stats.declaredCount = parser.getAttributeValue(null, "count")?.toIntOrNull() ?: -1
@@ -45,7 +47,7 @@ object SmsXml {
                     }
                 }
             }
-            event = parser.next()
+            event = parser.nextToken()
         }
     }
 

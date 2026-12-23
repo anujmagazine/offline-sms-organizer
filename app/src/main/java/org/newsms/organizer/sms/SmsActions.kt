@@ -58,6 +58,8 @@ object SmsActions {
     }
 
     suspend fun retry(context: Context, failed: Msg): Long {
+        // Only remove the failed copy when a new one can actually be sent; otherwise it would just vanish.
+        if (!DefaultSms.isDefault(context) || failed.body.isBlank() || !Address.canReply(failed.address)) return -1L
         deleteMessages(context, listOf(failed.id))
         return send(context, failed.address, failed.body, failed.subId)
     }

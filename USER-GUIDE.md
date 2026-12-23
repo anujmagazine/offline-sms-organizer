@@ -86,6 +86,9 @@ the same file more than once.
   folder-sync app (for example Autosync or FolderSync, set to **upload only**) at your weekly backup folder.
 - **Restoring** (new phone or after a reset): install the app, then **Import a backup file** and pick it. For a
   protected backup you'll be asked for its password. On the same phone it opens without asking.
+- **Phone-to-phone copy (Smart Switch) doesn't carry this app's messages or settings**, and neither does Google's
+  backup. That's on purpose, so your messages never leave the phone that way. Move to a new phone with the app's own
+  backup file as above.
 - Picture messages and your app choices (moved or blocked senders, bills marked paid) aren't in backups yet.
 
 ---
@@ -134,8 +137,11 @@ The app checks every incoming SMS for common Indian scam patterns, on the phone 
   reasons in plain words, for example "A bank wouldn't message you from an ordinary mobile number".
 - **Clear scams** from ordinary mobile numbers go to the **Spam** tab without a notification. They are moved, never
   deleted. If one is genuine, open it › **⋮ › Move to category…**.
+- **Picture messages with an app file (APK)** show "App file (APK) · blocked for your safety" and can't be opened
+  from the app.
 - **Links** are underlined, and risky ones are red. Tapping a link never opens it straight away: you first see the real
-  website name and any warning signs (short links, app files, lookalike bank sites). Risky links default to **Don't open**.
+  website name and any warning signs (short links, app files, lookalike bank sites, look-alike
+  letters from other alphabets, and links like `sbi.co.in@other-site.com` that hide the real website after an @). Risky links default to **Don't open**.
 - **Who sent it:** the conversation header says **Registered sender · Transactional / Service / Promotional / Government**
   for businesses registered in India, or **Number from outside India**.
 - **OTP notifications** say "Never share this code". If an OTP arrives **while you're on a call** (a phone call or a
@@ -190,7 +196,7 @@ You'd then need to restore from your backup file. Never share them or publish th
 
 ---
 
-## 8. What works and what doesn't (version 0.8.0)
+## 8. What works and what doesn't (version 0.8.1)
 
 **Built and tested on this PC (automated tests):**
 - Copying messages, skipping duplicates, keeping exact timestamps, skipping messages you deleted
@@ -259,3 +265,10 @@ apart. It never makes calls.
 - **RCS chat** (Google Messages' "chat" mode): Android gives other apps no access to it.
 - Microsoft's server features: live train/flight status, cloud spam lists, names for unknown numbers.
 - Importing backup files adds messages to this app only. It doesn't write them back into the phone's SMS storage.
+
+**Security review (0.8.1):** before open-sourcing, the whole source was reviewed for security problems. Fixed: a long
+specially-made SMS (like "a.a.a.a…") could crash the app through the link checker; Smart Switch could copy the app's
+messages and backup settings to another phone; retrying a failed message when the app wasn't the default deleted it;
+an unexpected error in background work could crash the app; picture-message attachments that are app files (APK)
+could be opened; backup files with a DOCTYPE were parsed instead of refused; the test-only hook in debug builds could
+be called by other apps. 7 new tests cover these, including long hostile messages run through every parser.

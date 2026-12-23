@@ -5,6 +5,7 @@
         <receiver
             android:name=".DebugMmsInject"
             android:exported="true"
+            android:permission="android.permission.DUMP"
             tools:ignore="ExportedReceiver"
             xmlns:tools="http://schemas.android.com/tools" />
     </application>

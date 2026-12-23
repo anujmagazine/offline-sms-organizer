@@ -17,6 +17,7 @@ A private, offline SMS app for Android. It's a replacement for Microsoft SMS Org
 - Optional archiving of old OTPs (hidden, never deleted, restorable)
 - Receives picture and group messages (MMS) with photos, downloaded by Android itself (the app still has no internet access)
 - Full-text search, dual SIM, block senders, fingerprint app lock
+- Not copied by Google backup or phone-to-phone transfer: messages leave the phone only in backup files you make
 - XML backup and restore, compatible with "SMS Backup & Restore", plus optional weekly automatic backups
   that keep only the last few files
 - Optional password-protected backups (AES-256-GCM, key from your password; the password is never stored)

@@ -132,4 +132,44 @@ class ScamCheckTest {
     )
 
     @Test fun outgoingIsNeverChecked() = assertNull(ScamCheck.check("9000000004", "please share the OTP", incoming = false))
+
+    // ---------- Security review (0.8.1) ----------
+
+    @Test fun linkHidingRealSiteBehindAtSign() {
+        val link = ScamCheck.links("Verify: https://www.sbi.co.in@sbi-secure-login.top/kyc").single()
+        assertEquals("sbi-secure-login.top", link.host)
+        assertTrue(ScamCheck.Risk.HIDDEN_HOST in link.kinds)
+        assertEquals(Level.DANGER, level("9000000007", "Dear customer verify your account: https://www.sbi.co.in@evil.example.com/kyc"))
+    }
+
+    @Test fun lookalikeLettersAreFlagged() {
+        // Cyrillic "а" in place of a Latin "a", and the punycode form of such a name.
+        assertTrue(ScamCheck.Risk.LOOKALIKE in ScamCheck.links("https://pаytm.com/login").single().kinds)
+        assertTrue(ScamCheck.Risk.LOOKALIKE in ScamCheck.links("https://xn--ptm-7cd.com/login").single().kinds)
+        assertTrue(ScamCheck.links("https://www.amazon.in/orders").single().kinds.isEmpty())
+    }
+
+    @Test fun upperCaseSchemeStillOpensInABrowser() {
+        assertEquals("https://www.youtube.com/watch?v=1", ScamCheck.links("HTTPS://www.youtube.com/watch?v=1").single().url)
+        assertEquals("https://amazon.in", ScamCheck.links("see amazon.in").single().url)
+    }
+
+    @Test fun hostileLongMessagesNeverCrashAnyParser() {
+        val nasty = listOf(
+            "a.".repeat(5000), "a-".repeat(6000) + ".com", "www." + "b.".repeat(4000),
+            "http://" + "x".repeat(20000), "Rs " + "1,".repeat(5000), "OTP " + "1 ".repeat(5000),
+            "otp ".repeat(3000), "dear customer kyc ".repeat(800), "@".repeat(10000) + "a.com",
+            "never share ".repeat(1500) + "your otp", "Rs.".repeat(5000), "₹".repeat(8000),
+        )
+        for (body in nasty) {
+            val t = System.nanoTime()
+            ScamCheck.check("9000000008", body)
+            ScamCheck.links(body)
+            Classifier.classify("9000000008", body, true, null)
+            org.newsms.organizer.core.OtpExtractor.extract(body)
+            org.newsms.organizer.core.MoneyParser.parse("AX-HDFCBK-S", body, 0L)
+            val ms = (System.nanoTime() - t) / 1_000_000
+            assertTrue("too slow (${ms} ms) for ${body.take(20)}…", ms < 3000)
+        }
+    }
 }

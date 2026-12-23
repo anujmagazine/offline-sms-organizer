@@ -52,7 +52,15 @@ object Graph {
     lateinit var prefs: Prefs; private set
     lateinit var money: MoneyStore; private set
     lateinit var backupKey: org.newsms.organizer.data.BackupKey; private set
-    val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    /**
+     * Background work. An unexpected error is logged by type only (never message text) instead of
+     * crashing the app, so one odd message can't stop the next ones from arriving.
+     */
+    val scope = CoroutineScope(
+        SupervisorJob() + Dispatchers.Default + kotlinx.coroutines.CoroutineExceptionHandler { _, e ->
+            android.util.Log.w("Graph", "Background task failed: ${e.javaClass.name}")
+        }
+    )
 
     /** Bumped when the app comes to the foreground, so screens re-check permissions and default-app status. */
     val resumeTick = MutableStateFlow(0)

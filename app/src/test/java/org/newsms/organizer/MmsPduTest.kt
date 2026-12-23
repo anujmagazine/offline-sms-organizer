@@ -149,4 +149,16 @@ class MmsPduTest {
             }
         }
     }
+
+    @Test fun mutatedRealPdusNeverCrash() {
+        val base = MmsPdu.notifyRespInd("T123456789") + byteArrayOf(0x84.toByte(), 0xB3.toByte(), 3, 0, 0, 0)
+        val rnd = Random(7)
+        repeat(20_000) {
+            val b = base.copyOf(rnd.nextInt(1, base.size + 8))
+            repeat(rnd.nextInt(1, 4)) { b[rnd.nextInt(b.size)] = rnd.nextInt(256).toByte() }
+            try { MmsPdu.parse(b) } catch (e: MmsPduException) { /* expected */ } catch (e: Exception) {
+                fail("Mutated input $it: ${e.javaClass.simpleName}")
+            }
+        }
+    }
 }

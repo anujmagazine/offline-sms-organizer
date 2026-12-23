@@ -81,6 +81,7 @@ private fun attachmentLabel(part: MmsPart): String {
         t.startsWith("audio/") -> "🎵 Audio"
         t.contains("vcard") -> "👤 Contact card"
         t.contains("calendar") -> "📅 Event"
+        isAppFile(part) -> return "⚠ App file (APK) · blocked for your safety"
         else -> "📎 " + (part.name ?: "File")
     }
     return "$kind · Open"
@@ -99,6 +100,10 @@ private fun loadScaled(context: Context, part: MmsPart, maxSide: Int): Bitmap? =
 
 /** Opens an attachment in another app, through a private copy shared just for viewing. */
 fun openPart(context: Context, part: MmsPart) {
+    if (isAppFile(part)) {
+        context.toast("For your safety, app files (APK) sent by message can't be opened. Scammers use them to steal OTPs.")
+        return
+    }
     runCatching {
         val dir = File(context.cacheDir, "shared").apply { mkdirs() }
         dir.listFiles()?.filter { System.currentTimeMillis() - it.lastModified() > 86_400_000L }?.forEach { it.delete() }
@@ -114,4 +119,11 @@ fun openPart(context: Context, part: MmsPart) {
     }.onFailure {
         if (it is ActivityNotFoundException) context.toast("No app on this phone can open this") else context.toast("Couldn't open the attachment")
     }
+}
+
+/** Android app installers. Fraudsters send these to take over phones and read OTPs. */
+internal fun isAppFile(part: MmsPart): Boolean {
+    val t = part.contentType.lowercase()
+    return t == "application/vnd.android.package-archive" ||
+        part.name?.lowercase()?.trim()?.let { it.endsWith(".apk") || it.endsWith(".apks") || it.endsWith(".xapk") } == true
 }
