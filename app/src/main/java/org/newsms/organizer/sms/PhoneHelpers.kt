@@ -16,8 +16,16 @@ import org.newsms.organizer.core.Address
 import java.util.concurrent.ConcurrentHashMap
 
 object DefaultSms {
-    fun isDefault(context: Context): Boolean =
-        Telephony.Sms.getDefaultSmsPackage(context) == context.packageName
+    /**
+     * True when this app is the default SMS app. Asks the role system first: some phones (seen on a
+     * Samsung) give the app the SMS role but leave the older "default SMS package" setting empty.
+     */
+    fun isDefault(context: Context): Boolean {
+        val heldRole = runCatching {
+            context.getSystemService(RoleManager::class.java)?.isRoleHeld(RoleManager.ROLE_SMS) == true
+        }.getOrDefault(false)
+        return heldRole || Telephony.Sms.getDefaultSmsPackage(context) == context.packageName
+    }
 
     /** Android's official "make this the default SMS app" dialog. */
     fun requestIntent(context: Context): Intent? {
