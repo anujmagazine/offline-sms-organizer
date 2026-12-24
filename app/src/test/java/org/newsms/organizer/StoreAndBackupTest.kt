@@ -495,4 +495,36 @@ class StoreAndBackupTest {
         assertEquals(1, events.upcoming(before).size)
         assertEquals(1, store.count())
     }
+
+    // ---------- Your year in SMS (0.11.0) ----------
+
+    @Test fun yearInSmsCountsOnlyThatYear() {
+        insert(
+            raw("VM-HDFCBK-S", "482913 is your OTP. Do not share.", ms(1, 9)),
+            raw("AD-DEMOSH-P", "Flat 40% off sale! Shop now", ms(2, 9)), raw("VK-DEMOSH-P", "Last day! 50% off sale", ms(3, 9)),
+            raw("AD-OTHER-P", "Big sale! 20% off", ms(3, 10)), raw("+919000000001", "See you at 7", ms(3, 11)),
+            raw("+919000000002", scamText, ms(4, 9)), raw("+919000000001", "ok", ms(4, 10), type = SmsType.SENT),
+            raw("+919000000001", "last year", ms(1, 9) - 370L * 86_400_000L),
+        )
+        store.archiveOldOtps(ms(2, 0)) // archived OTPs still count
+        val y = store.yearInSms(2026)
+        assertEquals(listOf(6, 1, 1, 6, 1, 1), listOf(y.received, y.sent, y.otps, y.otpDigits, y.scams, y.fromPeople))
+        assertEquals(java.time.LocalDate.of(2026, 12, 3) to 3, y.busiestDay to y.busiestCount)
+        assertEquals("DEMOSH" to 2, org.newsms.organizer.core.Address.threadKey(y.topAdvertiser!!) to y.topAdvertCount)
+        assertEquals(1, store.yearInSms(2025).received)
+        assertEquals(2025, store.firstYear())
+        assertTrue(!y.enough)
+        // Nothing that could name a person or company gets into the picture.
+        val shared = y.forSharing().toString()
+        assertTrue(listOf("DEMOSH", "9000000", "OTHER", "HDFC", "electricity").none { it in shared })
+    }
+
+    @Test fun yearInSmsEdges() {
+        val empty = store.yearInSms(2026)
+        assertEquals(0, empty.received); assertEquals(0, empty.peoplePercent); assertNull(empty.busiestDay); assertNull(store.firstYear())
+        fun d(y: Int, m: Int, day: Int) = java.time.LocalDate.of(y, m, day)
+        assertEquals(2026, org.newsms.organizer.core.YearInSms.defaultYear(d(2026, 12, 24)))
+        assertEquals(2026, org.newsms.organizer.core.YearInSms.defaultYear(d(2027, 1, 5)))
+        assertEquals("1,23,456", org.newsms.organizer.core.YearInSms.number(123456))
+    }
 }

@@ -36,12 +36,12 @@ done, and what hasn't.
 - **You don't have to switch to try it.** It starts in Preview mode, where your current SMS app keeps working and this
   app doesn't change anything in the phone's message storage.
 
-**What has been done** (as of version 0.10.0, 24 December 2026)
+**What has been done** (as of version 0.11.0, 24 December 2026)
 
 | | |
 |---|---|
-| **Time in development and testing** | 13 days, from 12 to 24 December 2026, over 15 versions |
-| **Automated tests** | 135, run on every change. They include 20,000 deliberately damaged picture messages and oversized messages built to crash the app |
+| **Time in development and testing** | 13 days, from 12 to 24 December 2026, over 16 versions |
+| **Automated tests** | 137, run on every change. They include 20,000 deliberately damaged picture messages and oversized messages built to crash the app |
 | **Bugs found and fixed** | More than 25, each listed in the [changelog](CHANGELOG.md) |
 | **Security reviews** | Two reviews of the source code (0.8.1 and 0.9.2). The problems they found are fixed and listed in the changelog |
 | **Tried on** | An Android 14 emulator, and the author's own Samsung phone, where it's the default SMS app |
@@ -52,7 +52,7 @@ done, and what hasn't.
 - **It was written with the help of an AI assistant (Claude)**, which also did the code reviews. No independent
   security professional has audited it. If you are one, [please look](SECURITY.md).
 - Not yet confirmed on real phones: picture messages from Indian carriers, two real SIMs, and phones that aren't
-  Samsung. The [user guide](USER-GUIDE.md#8-what-works-and-what-doesnt-version-0100) lists exactly what was tested and how.
+  Samsung. The [user guide](USER-GUIDE.md#8-what-works-and-what-doesnt-version-0110) lists exactly what was tested and how.
 
 ## Install it, step by step
 
@@ -76,7 +76,7 @@ block, and it's how the author installs it too. If you'd rather not use a comput
 ### Step 2. Download two things on the computer
 
 1. **The app:** open the [latest release](https://github.com/anujmagazine/offline-sms-organizer/releases/latest) and, under
-   **Assets**, download **`OfflineSmsOrganizer-0.10.0.apk`** (or the newest version shown). Only download it from this
+   **Assets**, download **`OfflineSmsOrganizer-0.11.0.apk`** (or the newest version shown). Only download it from this
    GitHub page.
 2. **Google's USB tool (adb):** open
    [SDK Platform-Tools](https://developer.android.com/tools/releases/platform-tools), and download the one for
@@ -116,7 +116,7 @@ block, and it's how the author installs it too. If you'd rather not use a comput
 
    | Windows | Mac and Linux |
    |---|---|
-   | `adb install -r OfflineSmsOrganizer-0.10.0.apk` | `./adb install -r OfflineSmsOrganizer-0.10.0.apk` |
+   | `adb install -r OfflineSmsOrganizer-0.11.0.apk` | `./adb install -r OfflineSmsOrganizer-0.11.0.apk` |
 
    It's done when you see **`Success`**. If the phone shows a message about the app during the install, choose to install it.
 
@@ -195,8 +195,8 @@ through extra steps. Google says installing over USB with adb, as above, will ke
 
 ### Check that your download is genuine (optional)
 
-Each release lists the SHA-256 checksum of its APK. To compare, run `certutil -hashfile OfflineSmsOrganizer-0.10.0.apk SHA256`
-on Windows, or `shasum -a 256 OfflineSmsOrganizer-0.10.0.apk` on Mac and Linux. Official releases are always signed with the
+Each release lists the SHA-256 checksum of its APK. To compare, run `certutil -hashfile OfflineSmsOrganizer-0.11.0.apk SHA256`
+on Windows, or `shasum -a 256 OfflineSmsOrganizer-0.11.0.apk` on Mac and Linux. Official releases are always signed with the
 certificate whose SHA-256 fingerprint is:
 
 ```
@@ -244,6 +244,7 @@ certificate whose SHA-256 fingerprint is:
 - Follows your phone's colours (Material You) and dark mode.
 - Optional **glass look**: frosted-glass bars over a soft colour background on the home and chat screens. Message
   text, OTPs and scam warnings stay on solid backgrounds. Turn it on in **Settings › Look**.
+- There's also a small surprise hidden in Settings. If you know how to unlock Android's own secret, you know how to find it. 🎉
 
 **Picture and group messages (MMS)**
 - Receives photos and group messages. Android's own MMS service downloads them; the app still has no internet access.

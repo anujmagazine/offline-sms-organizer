@@ -145,6 +145,11 @@ Tap the **calendar icon** at the top of the home screen.
   time, around 8 am on the day. Android can deliver them up to an hour late when the phone is asleep. Turn them off in
   Settings › Upcoming.
 
+### A hidden surprise
+Somewhere in Settings there's "Your year in SMS": your OTPs, scams, busiest day and most persistent advertiser. It's worked out on
+the phone. You can share it as a picture, which has only counts, a date and a fun title: no names, numbers, amounts or message text.
+Messages you deleted aren't counted. <details><summary>Show me where (spoiler)</summary>Settings › About: tap the version number 7 times.</details>
+
 ### Money: spending and bills
 Tap **₹** at the top of the home screen. Totals are kept on this screen only, never on the home screen; the home screen just shows a card for bills due in the next 3 days and trips or appointments today or tomorrow.
 - **Spent and received this month**, worked out from bank and card SMS in your Transactions tab. Use ‹ › to see other months.
@@ -188,7 +193,7 @@ README). Back both up somewhere private, such as a pen drive, and never commit, 
 
 ---
 
-## 8. What works and what doesn't (version 0.10.0)
+## 8. What works and what doesn't (version 0.11.0)
 
 **Covered by automated tests:**
 - Copying messages, skipping duplicates, keeping exact timestamps, skipping messages you deleted
@@ -263,6 +268,9 @@ apart. It never makes calls.
 with conversations blurred underneath, frosted top bar and message box in a chat, solid message cards and bubbles,
 and switching it on and off in Settings without restarting. Still to see on real phones: smoothness while scrolling
 on older or cheaper phones.
+
+**Your year in SMS (0.11.0):** automated tests check the counts and that no sender reaches the shared picture. On the
+emulator, the totals matched a made-up year of 3,678 messages, and the picture opened in Android's share window.
 
 **Upcoming (0.10.0):** 16 automated tests cover made-up train, flight, bus and appointment SMS, wording that must not
 create an entry, changes and cancellations, and reminder times. On the emulator: updating from an older version kept all messages,

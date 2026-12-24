@@ -10,6 +10,8 @@ import org.newsms.organizer.core.Address
 import org.newsms.organizer.core.Category
 import org.newsms.organizer.core.Classifier
 import org.newsms.organizer.core.SenderRule
+import org.newsms.organizer.core.YearInSms
+import org.newsms.organizer.core.YearRow
 
 /** All reads and writes of the app's own database. Call from a background thread. */
 class MessageStore(
@@ -473,6 +475,27 @@ class MessageStore(
     fun systemIds(): Set<Long> =
         db.rawQuery("SELECT system_id FROM messages WHERE system_id IS NOT NULL", null)
             .use { c -> buildSet { while (c.moveToNext()) add(c.getLong(0)) } }
+
+    /** Year of the oldest message, or null if there are none. */
+    fun firstYear(): Int? = db.rawQuery("SELECT MIN(date) FROM messages WHERE date > 0", null).use { c ->
+        if (c.moveToFirst() && !c.isNull(0)) java.time.Instant.ofEpochMilli(c.getLong(0)).atZone(java.time.ZoneId.systemDefault()).year else null
+    }
+
+    /** The hidden yearly summary. Includes archived OTPs; messages you deleted aren't counted. */
+    fun yearInSms(year: Int): YearInSms {
+        val r = YearInSms.range(year, java.time.ZoneId.systemDefault())
+        return db.rawQuery(
+            "SELECT thread_key, address, body, date, type, category, otp FROM messages WHERE date BETWEEN ? AND ?",
+            arrayOf(r.first.toString(), r.last.toString())
+        ).use { c ->
+            YearInSms.compute(year, generateSequence { if (c.moveToNext()) c else null }.map {
+                YearRow(
+                    it.getString(0), it.getString(1), it.getString(2), it.getLong(3), it.getInt(4) == SmsType.INBOX,
+                    Category.fromName(it.getString(5)) ?: Category.PERSONAL, it.getString(6),
+                )
+            })
+        }
+    }
 
     fun counts(): StoreCounts = db.rawQuery(
         "SELECT COUNT(*), " +

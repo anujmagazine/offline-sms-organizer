@@ -2,6 +2,9 @@
 
 Every version, with the bugs that were fixed. All dates are in December 2026.
 
+## 0.11.0 (24 December)
+- New: a small hidden surprise in Settings, for the end of the year. 🎉
+
 ## 0.10.0 (24 December)
 - New: **Upcoming**. Trains, flights, buses and appointments from your SMS, together with bills, with reminders. Handles
   cancellations and new times, and you can change or remove entries.

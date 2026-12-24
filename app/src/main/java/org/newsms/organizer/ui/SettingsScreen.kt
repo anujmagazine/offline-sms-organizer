@@ -8,6 +8,7 @@ import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.biometric.BiometricManager
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
@@ -417,7 +418,15 @@ fun SettingsScreen(nav: NavModel) {
             }
 
             Section("About") {
-                Text("Offline SMS Organizer ${BuildConfig.VERSION_NAME}")
+                // A small surprise: 7 taps on the version, like Android's own.
+                var taps by remember { mutableStateOf(0) }
+                Text(
+                    "Offline SMS Organizer ${BuildConfig.VERSION_NAME}" + if (taps in 4..6) " · ${7 - taps} more…" else "",
+                    Modifier.clickable(interactionSource = null, indication = null) {
+                        taps++
+                        if (taps >= 7) { taps = 0; nav.push(Screen.YearInSms) }
+                    },
+                )
                 Text(
                     "Messages stay on this phone. Picture and group messages (MMS) can be received; sending them isn't supported yet.",
                     style = MaterialTheme.typography.bodySmall,

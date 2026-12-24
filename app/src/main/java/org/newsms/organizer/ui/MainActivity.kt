@@ -47,6 +47,7 @@ sealed class Screen {
     data object Money : Screen()
     data object ArchivedOtps : Screen()
     data object Upcoming : Screen()
+    data object YearInSms : Screen()
 }
 
 class NavModel : ViewModel() {
@@ -193,6 +194,7 @@ fun AppRoot(nav: NavModel) {
         Screen.Money -> MoneyScreen(nav)
         Screen.ArchivedOtps -> ArchivedOtpsScreen(nav)
         Screen.Upcoming -> UpcomingScreen(nav)
+        Screen.YearInSms -> YearInSmsScreen(nav)
     }
 }
 
