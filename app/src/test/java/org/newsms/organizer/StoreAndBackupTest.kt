@@ -527,4 +527,19 @@ class StoreAndBackupTest {
         assertEquals(2026, org.newsms.organizer.core.YearInSms.defaultYear(d(2027, 1, 5)))
         assertEquals("1,23,456", org.newsms.organizer.core.YearInSms.number(123456))
     }
+
+    // ---------- Battery (0.11.1) ----------
+
+    @Test fun alreadyCopiedMessagesAreNotWorkedOutAgain() {
+        val a = raw("+919000000001", "one", ms(1, 9)).copy(systemId = 7)
+        val b = raw("+919000000001", "two", ms(1, 10)).copy(systemId = 8)
+        insert(a)
+        assertEquals(listOf(b), store.notCopied(listOf(a, b)))
+        // Android reused the id for a different message: it must still be copied.
+        val reused = raw("+919000000002", "three", ms(2, 9)).copy(systemId = 7)
+        assertEquals(listOf(reused), store.notCopied(listOf(reused)))
+        val noId = raw("+919000000002", "four", ms(2, 10)).copy(systemId = null)
+        assertEquals(listOf(noId), store.notCopied(listOf(noId)))
+        assertTrue(store.notCopied(emptyList()).isEmpty())
+    }
 }

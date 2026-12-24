@@ -92,6 +92,9 @@ class MainActivity : FragmentActivity() {
         super.onStart()
         lockIfAway()
         if (Graph.prefs.appLock && !unlockedInThisProcess) locked = true
+        Graph.inForeground = true
+        // Kept by Android across restarts, so it's enough to make sure of it when the app is opened.
+        if (Graph.prefs.billReminders) org.newsms.organizer.notify.BillReminders.schedule(applicationContext)
     }
 
     /** Asks for the lock again after more than 30 seconds away. */
@@ -109,6 +112,7 @@ class MainActivity : FragmentActivity() {
 
     override fun onStop() {
         super.onStop()
+        Graph.inForeground = false
         backgroundedAt = SystemClock.elapsedRealtime()
     }
 

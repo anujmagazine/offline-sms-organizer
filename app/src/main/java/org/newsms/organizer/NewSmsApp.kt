@@ -31,7 +31,6 @@ class NewSmsApp : Application() {
         super.onCreate()
         Graph.init(this)
         Notifier.createChannels(this)
-        if (Graph.prefs.billReminders) BillReminders.schedule(this)
         // Read new bank messages for the Money screen in the background.
         Graph.scope.launch(Dispatchers.IO) {
             runCatching { Graph.money.indexNew() }
@@ -41,7 +40,11 @@ class NewSmsApp : Application() {
         }
         // Pick up messages written to the phone's SMS database by other apps while we're running.
         val observer = object : ContentObserver(Handler(Looper.getMainLooper())) {
-            override fun onChange(selfChange: Boolean) = Graph.requestSync()
+            override fun onChange(selfChange: Boolean) {
+                // As the default SMS app, only this app writes messages, and it has already copied them. Re-reading them
+                // in the background would only use battery; opening the app checks again anyway.
+                if (Graph.inForeground || !org.newsms.organizer.sms.DefaultSms.isDefault(this@NewSmsApp)) Graph.requestSync()
+            }
         }
         contentResolver.registerContentObserver(Telephony.Sms.CONTENT_URI, true, observer)
         contentResolver.registerContentObserver(Telephony.Mms.CONTENT_URI, true, observer)
@@ -68,6 +71,9 @@ object Graph {
 
     /** Bumped when the app comes to the foreground, so screens re-check permissions and default-app status. */
     val resumeTick = MutableStateFlow(0)
+
+    /** True while the app is on screen. */
+    @Volatile var inForeground = false
 
     private var syncJob: Job? = null
 

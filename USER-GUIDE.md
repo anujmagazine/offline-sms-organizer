@@ -158,6 +158,11 @@ Somewhere in Settings there's **"Your year in SMS"**: a set of cards to swipe th
 
 <details><summary>Show me where (spoiler)</summary>Settings › About: tap the version number 7 times.</details>
 
+### Battery
+The app does nothing until a message, a reminder, the daily bill check or a weekly backup needs it. To use even less, keep **Glass look**
+off, and turn off reminders you don't need in Settings › Upcoming and Settings › Money. **Allow running in background** only
+lets OTP alerts arrive on time; it doesn't keep the app running.
+
 ### Money: spending and bills
 Tap **₹** at the top of the home screen. Totals are kept on this screen only, never on the home screen. The home screen just
 shows a card for bills due in the next 3 days, and trips or appointments today or tomorrow.
@@ -204,7 +209,7 @@ README). Back both up somewhere private, such as a pen drive, and never commit, 
 
 ---
 
-## 8. What works and what doesn't (version 0.11.0)
+## 8. What works and what doesn't (version 0.11.1)
 
 **Covered by automated tests:**
 - Copying messages, skipping duplicates, keeping exact timestamps, skipping messages you deleted
@@ -274,6 +279,10 @@ apart. It never makes calls.
 - **RCS chat** (Google Messages' "chat" mode): Android gives other apps no access to it.
 - Microsoft's server features: live train/flight status, cloud spam lists, names for unknown numbers.
 - Importing backup files adds messages to this app only. It doesn't write them back into the phone's SMS storage.
+
+**Battery (0.11.1):** background work was reviewed and measured on the emulator ([results](README.md#battery-use)). Afterwards,
+receiving in both modes, a new message right after a forced stop, and picking up a missed message on opening all still worked. **Still to
+confirm:** battery use on a real phone.
 
 **Your year in SMS (0.11.0):** automated tests check the counts and that no sender reaches the shared picture. On the
 emulator, the totals matched a made-up year of 3,678 messages, and the picture opened in Android's share window.

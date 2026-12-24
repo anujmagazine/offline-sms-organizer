@@ -59,7 +59,10 @@ object Sync {
             var maxId = prefs.lastSyncedSystemId
             progress(0, total)
             val errors = PhoneSms.read(context, after, since) { batch ->
-                result += store.insertAll(batch.map { store.buildMsg(it, Source.PHONE, rules[org.newsms.organizer.core.Address.threadKey(it.address)]) })
+                // Sorting a message and checking it for scams is the costly part, so skip the ones already copied.
+                val fresh = if (full) batch else store.notCopied(batch)
+                result += InsertResult(0, batch.size - fresh.size, 0)
+                result += store.insertAll(fresh.map { store.buildMsg(it, Source.PHONE, rules[org.newsms.organizer.core.Address.threadKey(it.address)]) })
                 read += batch.size
                 maxId = maxOf(maxId, batch.maxOf { it.systemId ?: 0L })
                 prefs.lastSyncedSystemId = maxId
@@ -77,9 +80,11 @@ object Sync {
                 prefs.lastSyncedMmsId = mmsMax
                 progress(read, total)
             }
-            store.notifyChanged()
+            // Nothing new: no need to redraw lists or work out reminders again.
+            val changed = full || result.inserted > 0
+            if (changed) store.notifyChanged()
             if (!full) runCatching { previewNotifications(context, localMaxBefore) }
-            runCatching { org.newsms.organizer.notify.EventReminders.update(context.applicationContext) }
+            if (changed) runCatching { org.newsms.organizer.notify.EventReminders.update(context.applicationContext) }
             runCatching { Graph.archiveOldOtps() }
             ImportSummary(read = read, result = result, errors = errors + mmsErrors, skippedOther = (smsTotal - smsRead - errors).coerceAtLeast(0))
         }

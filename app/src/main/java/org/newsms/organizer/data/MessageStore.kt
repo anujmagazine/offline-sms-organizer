@@ -62,6 +62,17 @@ class MessageStore(
             Classifier.Result(Category.PERSONAL, null) else r
     }
 
+    /** Of [batch], the messages not copied from the phone yet (same id and same date means the same message). */
+    fun notCopied(batch: List<RawSms>): List<RawSms> {
+        if (batch.isEmpty()) return batch
+        val known = HashSet<Pair<Long, Long>>()
+        for (chunk in batch.mapNotNull { it.systemId }.chunked(500)) {
+            db.rawQuery("SELECT system_id, date FROM messages WHERE mms_id IS NULL AND system_id IN (${chunk.joinToString(",")})", null)
+                .use { c -> while (c.moveToNext()) known += c.getLong(0) to c.getLong(1) }
+        }
+        return batch.filter { it.systemId == null || (it.systemId to it.date) !in known }
+    }
+
     /** Inserts messages, skipping duplicates and messages you deleted earlier. Never changes existing messages' content. */
     fun insertAll(msgs: List<Msg>): InsertResult {
         if (msgs.isEmpty()) return InsertResult.EMPTY

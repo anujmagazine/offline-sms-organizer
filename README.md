@@ -15,7 +15,7 @@ It's tuned for India (DLT sender IDs, Indian bank SMS, Indian scam patterns), bu
 **Contents:** [Why you can trust it](#why-you-can-trust-this-app) · [Install it](#install-it-step-by-step) ·
 [If something blocks you](#if-something-blocks-you) · [Features](#features) ·
 [Preview mode vs default SMS app](#preview-mode-vs-default-sms-app) · [Permissions](#permissions-and-why-theyre-needed) ·
-[Privacy](#privacy) · [Build from source](#build-from-source) · [Known limitations](#known-limitations) ·
+[Privacy](#privacy) · [Battery use](#battery-use) · [Build from source](#build-from-source) · [Known limitations](#known-limitations) ·
 [Contributing](#contributing-and-security) · [License](#license)
 
 | Your messages, sorted | Trips, appointments and bills | Scam warnings in plain words | Spending and bills |
@@ -36,13 +36,17 @@ done, and what hasn't.
 - **All the code is public**, under the GPL v3 licence, so anyone can read it or build the app themselves.
 - **You don't have to switch to try it.** It starts in Preview mode, where your current SMS app keeps working and this
   app doesn't change anything in the phone's message storage.
+- **It's light on the battery.** Nothing runs all the time: no constant checking, no location, no syncing, no ads. It wakes up for a
+  new message, a reminder, a bill check once a day, and a weekly backup if you turn that on. In our test, receiving messages
+  took **about 94% less processor time than Google Messages** ([how we measured](#battery-use)). To see it on your phone, open
+  its **Settings › Battery** and look at the usage by app.
 
-**What has been done** (as of version 0.11.0, 24 December 2026)
+**What has been done** (as of version 0.11.1, 24 December 2026)
 
 | | |
 |---|---|
-| **Time in development and testing** | 13 days, from 12 to 24 December 2026, over 16 versions |
-| **Automated tests** | 137, run on every change. They include 20,000 deliberately damaged picture messages and oversized messages built to crash the app |
+| **Time in development and testing** | 13 days, from 12 to 24 December 2026, over 17 versions |
+| **Automated tests** | 138, run on every change. They include 20,000 deliberately damaged picture messages and oversized messages built to crash the app |
 | **Bugs found and fixed** | More than 25, each listed in the [changelog](CHANGELOG.md) |
 | **Security reviews** | Two reviews of the source code (0.8.1 and 0.9.2). The problems they found are fixed and listed in the changelog |
 | **Tried on** | An Android 14 emulator, and the author's own Samsung phone, where it's the default SMS app |
@@ -53,7 +57,7 @@ done, and what hasn't.
 - **It was written with the help of an AI assistant (Claude)**, which also did the code reviews. No independent
   security professional has audited it. If you are one, [please look](SECURITY.md).
 - Not yet confirmed on real phones: picture messages from Indian carriers, two real SIMs, and phones that aren't
-  Samsung. The [user guide](USER-GUIDE.md#8-what-works-and-what-doesnt-version-0110) lists exactly what was tested and how.
+  Samsung. The [user guide](USER-GUIDE.md#8-what-works-and-what-doesnt-version-0111) lists exactly what was tested and how.
 
 ## Install it, step by step
 
@@ -77,7 +81,7 @@ block, and it's how the author installs it too. If you'd rather not use a comput
 ### Step 2. Download two things on the computer
 
 1. **The app:** open the [latest release](https://github.com/anujmagazine/offline-sms-organizer/releases/latest) and, under
-   **Assets**, download **`OfflineSmsOrganizer-0.11.0.apk`** (or the newest version shown). Only download it from this
+   **Assets**, download **`OfflineSmsOrganizer-0.11.1.apk`** (or the newest version shown). Only download it from this
    GitHub page.
 2. **Google's USB tool (adb):** open
    [SDK Platform-Tools](https://developer.android.com/tools/releases/platform-tools), and download the one for
@@ -117,7 +121,7 @@ block, and it's how the author installs it too. If you'd rather not use a comput
 
    | Windows | Mac and Linux |
    |---|---|
-   | `adb install -r OfflineSmsOrganizer-0.11.0.apk` | `./adb install -r OfflineSmsOrganizer-0.11.0.apk` |
+   | `adb install -r OfflineSmsOrganizer-0.11.1.apk` | `./adb install -r OfflineSmsOrganizer-0.11.1.apk` |
 
    It's done when you see **`Success`**. If the phone shows a message about the app during the install, choose to install it.
 
@@ -196,8 +200,8 @@ through extra steps. Google says installing over USB with adb, as above, will ke
 
 ### Check that your download is genuine (optional)
 
-Each release lists the SHA-256 checksum of its APK. To compare, run `certutil -hashfile OfflineSmsOrganizer-0.11.0.apk SHA256`
-on Windows, or `shasum -a 256 OfflineSmsOrganizer-0.11.0.apk` on Mac and Linux. Official releases are always signed with the
+Each release lists the SHA-256 checksum of its APK. To compare, run `certutil -hashfile OfflineSmsOrganizer-0.11.1.apk SHA256`
+on Windows, or `shasum -a 256 OfflineSmsOrganizer-0.11.1.apk` on Mac and Linux. Official releases are always signed with the
 certificate whose SHA-256 fingerprint is:
 
 ```
@@ -306,6 +310,25 @@ it, and you can run `aapt2 dump permissions app-release.apk` yourself (`aapt2` c
   amounts or message text. Nothing is shared until you tap the button and choose where to send it.
 - **Nothing is deleted without asking.** Copying from the phone only reads it. Scam handling only moves messages to
   Spam, and OTP cleanup only archives them.
+
+## Battery use
+
+**What was measured (24 December 2026):** the processor time each app used to receive the same kind of 16 made-up SMS with the
+screen off, on an Android 14 emulator holding about 4,000 messages. Each app was the default SMS app for its own runs, and
+each was measured three times.
+
+| | Run 1 | Run 2 | Run 3 | Average |
+|---|---|---|---|---|
+| Offline SMS Organizer 0.11.1 | 0.50 s | 0.32 s | 0.31 s | **0.38 s** |
+| Google Messages (May 2023 version, not signed in) | 7.50 s | 6.48 s | 6.14 s | **6.71 s** |
+
+With the screen off and no messages arriving, this app used 0.01 s of processor time in 40 seconds.
+
+**What this doesn't tell you**
+- Processor time is only one part of battery use. **It doesn't mean your battery lasts 94% longer.** On most phones the screen
+  and the mobile network use far more than any SMS app does.
+- Google Messages does more, such as RCS chat, and newer versions may behave differently.
+- It hasn't been compared with Microsoft SMS Organizer or other SMS apps, or measured on a real phone yet.
 
 ## Build from source
 

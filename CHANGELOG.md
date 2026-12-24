@@ -2,6 +2,13 @@
 
 Every version, with the bugs that were fixed. All dates are in December 2026.
 
+## 0.11.1 (24 December)
+Less work in the background, to save battery:
+- As the default SMS app, saving a new message made the app read the last day's messages again. It no longer does.
+- Messages already copied aren't sorted and checked for scams a second time.
+- Lists and reminders are worked out again only when something has changed.
+- The weekly backup waits while the battery is low.
+
 ## 0.11.0 (24 December)
 - New: a small hidden surprise in Settings, for the end of the year. 🎉
 

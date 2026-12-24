@@ -163,7 +163,9 @@ object Backup {
 
     fun scheduleWeekly(context: Context) {
         // First run a week from now: turning the setting on already makes a backup straight away.
-        val req = PeriodicWorkRequestBuilder<AutoBackupWorker>(7, TimeUnit.DAYS).setInitialDelay(7, TimeUnit.DAYS).build()
+        val req = PeriodicWorkRequestBuilder<AutoBackupWorker>(7, TimeUnit.DAYS).setInitialDelay(7, TimeUnit.DAYS)
+            .setConstraints(androidx.work.Constraints.Builder().setRequiresBatteryNotLow(true).build()) // waits while the battery is low
+            .build()
         WorkManager.getInstance(context).enqueueUniquePeriodicWork(WORK_NAME, ExistingPeriodicWorkPolicy.UPDATE, req)
     }
 

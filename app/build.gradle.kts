@@ -22,8 +22,8 @@ android {
         applicationId = "org.newsms.organizer"
         minSdk = 31
         targetSdk = 36
-        versionCode = 16
-        versionName = "0.11.0"
+        versionCode = 17
+        versionName = "0.11.1"
     }
 
     signingConfigs {

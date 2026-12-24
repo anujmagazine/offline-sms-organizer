@@ -65,6 +65,10 @@ class EventAlarmReceiver : BroadcastReceiver() {
         Graph.scope.launch(Dispatchers.IO) {
             try {
                 EventReminders.update(context.applicationContext)
+                if (intent.action == Intent.ACTION_MY_PACKAGE_REPLACED) {
+                    if (Graph.prefs.billReminders) BillReminders.schedule(context.applicationContext)
+                    if (Graph.prefs.autoBackupFolder != null) org.newsms.organizer.backup.Backup.scheduleWeekly(context.applicationContext)
+                }
             } finally {
                 pending.finish()
             }
