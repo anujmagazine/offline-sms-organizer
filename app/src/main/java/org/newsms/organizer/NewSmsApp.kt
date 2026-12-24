@@ -16,11 +16,13 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
+import org.newsms.organizer.data.EventStore
 import org.newsms.organizer.data.LocalDb
 import org.newsms.organizer.data.MessageStore
 import org.newsms.organizer.data.MoneyStore
 import org.newsms.organizer.data.Prefs
 import org.newsms.organizer.notify.BillReminders
+import org.newsms.organizer.notify.EventReminders
 import org.newsms.organizer.notify.Notifier
 import org.newsms.organizer.sms.Sync
 
@@ -33,6 +35,7 @@ class NewSmsApp : Application() {
         // Read new bank messages for the Money screen in the background.
         Graph.scope.launch(Dispatchers.IO) {
             runCatching { Graph.money.indexNew() }
+            runCatching { EventReminders.update(this@NewSmsApp) }
             runCatching { Graph.archiveOldOtps() }
             runCatching { org.newsms.organizer.sms.MmsDownloader.retryAll(this@NewSmsApp) }
         }
@@ -51,6 +54,7 @@ object Graph {
     lateinit var store: MessageStore; private set
     lateinit var prefs: Prefs; private set
     lateinit var money: MoneyStore; private set
+    lateinit var events: EventStore; private set
     lateinit var backupKey: org.newsms.organizer.data.BackupKey; private set
     /**
      * Background work. An unexpected error is logged by type only (never message text) instead of
@@ -72,6 +76,7 @@ object Graph {
         val db = LocalDb(app)
         store = MessageStore(db) { org.newsms.organizer.sms.ContactNames.name(app, it) != null }
         money = MoneyStore(db)
+        events = EventStore(db)
         prefs = Prefs(app)
         backupKey = org.newsms.organizer.data.BackupKey(app)
         org.newsms.organizer.ui.Glass.load()

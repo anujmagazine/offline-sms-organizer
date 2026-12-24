@@ -73,6 +73,20 @@ class LocalDb(context: Context, name: String? = "new_sms.db") :
         createMoneyTables(db)
         addArchive(db)
         addMms(db)
+        createEventTables(db)
+    }
+
+    /** Version 5: trips and appointments read from SMS, plus your changes to them. */
+    private fun createEventTables(db: SQLiteDatabase) {
+        db.execSQL(
+            "CREATE TABLE IF NOT EXISTS events (message_id INTEGER NOT NULL, leg INTEGER NOT NULL, kind INTEGER NOT NULL, " +
+                "status INTEGER NOT NULL, ref TEXT, number TEXT, day INTEGER, minute INTEGER, route TEXT, seats TEXT, place TEXT, " +
+                "PRIMARY KEY (message_id, leg))"
+        )
+        db.execSQL(
+            "CREATE TABLE IF NOT EXISTS event_user (event_key TEXT PRIMARY KEY, hidden INTEGER NOT NULL DEFAULT 0, day INTEGER, " +
+                "minute INTEGER, edited_at INTEGER NOT NULL DEFAULT 0, reminded INTEGER NOT NULL DEFAULT 0, reminded_for INTEGER)"
+        )
     }
 
     /** Version 4: picture/group messages (references into the phone's MMS storage; attachments stay there). */
@@ -115,9 +129,10 @@ class LocalDb(context: Context, name: String? = "new_sms.db") :
         if (oldVersion < 2) createMoneyTables(db)
         if (oldVersion < 3) addArchive(db)
         if (oldVersion < 4) addMms(db)
+        if (oldVersion < 5) createEventTables(db)
     }
 
     companion object {
-        const val VERSION = 4
+        const val VERSION = 5
     }
 }

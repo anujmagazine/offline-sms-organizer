@@ -449,4 +449,50 @@ class StoreAndBackupTest {
         assertEquals(2, store.lastReceivedSim("9000000001"))
         assertEquals(null, store.lastReceivedSim("9000000002"))
     }
+
+    // ---------- Upcoming (0.10.0) ----------
+
+    private val zone = java.time.ZoneId.systemDefault()
+    private fun ms(day: Int, hour: Int) = java.time.LocalDateTime.of(2026, 12, day, hour, 0).atZone(zone).toInstant().toEpochMilli()
+    private val ticket = "PNR:2400000001,TRN:12951,DOJ:28-12-26,3A,MMCT-NDLS,DP:17:00,B4 23"
+    private val before = java.time.LocalDateTime.of(2026, 12, 21, 9, 0)
+
+    @Test fun upcomingFollowsMessages() {
+        val events = org.newsms.organizer.data.EventStore(db)
+        insert(raw("VM-DEMOTR-S", ticket, ms(20, 10)))
+        assertEquals(1, events.indexNew(ms(21, 9)))
+        assertEquals(0, events.indexNew(ms(21, 9)))
+        val e = events.upcoming(before).single()
+        assertEquals("Train 12951 · MMCT → NDLS", e.title)
+
+        assertEquals(0, events.reminded(e))
+        events.setReminded(e, 1)
+        assertEquals(1, events.reminded(e))
+        assertEquals(0, events.reminded(e.copy(minute = 1100))) // a new time gets its own reminders
+
+        events.setWhen(e.key, e.day + 1, null, ms(21, 9))
+        assertTrue(events.upcoming(before).single().let { it.edited && it.day == e.day + 1 && it.minute == null })
+        events.setHidden(e.key, true)
+        assertTrue(events.upcoming(before).isEmpty())
+        assertEquals(1, store.count()) // the SMS stays
+        events.setHidden(e.key, false)
+
+        store.setBlocked("DEMOTR", true)
+        assertTrue(events.upcoming(before).isEmpty())
+        store.setBlocked("DEMOTR", false)
+        assertEquals(1, events.upcoming(before).size)
+        store.deleteThread("DEMOTR")
+        assertTrue(events.upcoming(before).isEmpty())
+    }
+
+    @Test fun upgradeFromVersion4KeepsMessages() {
+        insert(raw("VM-DEMOTR-S", ticket, ms(20, 10)))
+        val d = db.writableDatabase
+        d.execSQL("DROP TABLE events"); d.execSQL("DROP TABLE event_user") // as in version 4
+        db.onUpgrade(d, 4, LocalDb.VERSION)
+        val events = org.newsms.organizer.data.EventStore(db)
+        events.indexNew(ms(21, 9))
+        assertEquals(1, events.upcoming(before).size)
+        assertEquals(1, store.count())
+    }
 }

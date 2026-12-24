@@ -135,6 +135,7 @@ object SmsActions {
                 store.notifyChanged()
                 if (msg.category != Category.SPAM) Notifier.showIncoming(context, msg.threadKey)
             }
+        runCatching { org.newsms.organizer.notify.EventReminders.update(context.applicationContext) }
         runCatching { Graph.archiveOldOtps() }
     }
 }

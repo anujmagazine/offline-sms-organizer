@@ -20,6 +20,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.DateRange
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.Badge
@@ -84,6 +85,16 @@ fun HomeScreen(nav: NavModel) {
         Graph.resumeTick.value++
     }
 
+    // At the top of the list, stay there when a new conversation arrives; otherwise it would land out of sight above.
+    val listState = androidx.compose.foundation.lazy.rememberLazyListState()
+    val shown = remember { arrayOf(conversations) }
+    if (shown[0] !== conversations) {
+        shown[0] = conversations
+        androidx.compose.runtime.snapshots.Snapshot.withoutReadObservation {
+            if (!listState.canScrollBackward) listState.requestScrollToItem(0)
+        }
+    }
+
     val glass by Glass.enabled
     val hazeState = rememberHazeState()
 
@@ -138,6 +149,7 @@ fun HomeScreen(nav: NavModel) {
                     title = { Text("Messages") },
                     colors = if (glass) glassTopBarColors() else TopAppBarDefaults.topAppBarColors(),
                     actions = {
+                        IconButton(onClick = { nav.push(Screen.Upcoming) }) { Icon(Icons.Default.DateRange, "Upcoming") }
                         IconButton(onClick = { nav.push(Screen.Money) }) {
                             Text("₹", style = MaterialTheme.typography.titleLarge, modifier = Modifier.semantics { contentDescription = "Money" })
                         }
@@ -163,10 +175,11 @@ fun HomeScreen(nav: NavModel) {
             Box(Modifier.fillMaxSize().hazeSource(hazeState)) {
                 GlassBackdrop()
                 LazyColumn(
+                    state = listState,
                     contentPadding = PaddingValues(top = padding.calculateTopPadding() + 6.dp, bottom = 96.dp),
                 ) {
                     item { notices() }
-                    if (canRead && (filter == null || filter == Category.TRANSACTIONS)) item { BillsDueCard { nav.push(Screen.Money) } }
+                    if (canRead && (filter == null || filter == Category.TRANSACTIONS)) item { UpcomingCard { nav.push(Screen.Upcoming) } }
                     if (conversations.isEmpty()) item {
                         Text(
                             emptyText, Modifier.fillMaxWidth().padding(32.dp),
@@ -190,13 +203,13 @@ fun HomeScreen(nav: NavModel) {
             Column(Modifier.padding(padding).fillMaxSize()) {
                 notices()
                 tabRow()
-                if (canRead && (filter == null || filter == Category.TRANSACTIONS)) BillsDueCard { nav.push(Screen.Money) }
+                if (canRead && (filter == null || filter == Category.TRANSACTIONS)) UpcomingCard { nav.push(Screen.Upcoming) }
                 if (conversations.isEmpty()) {
                     Box(Modifier.fillMaxSize().padding(32.dp), contentAlignment = Alignment.Center) {
                         Text(emptyText, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 } else {
-                    LazyColumn(contentPadding = PaddingValues(bottom = 88.dp)) {
+                    LazyColumn(state = listState, contentPadding = PaddingValues(bottom = 88.dp)) {
                         items(conversations, key = { it.threadKey }) { conv ->
                             ConversationRow(conv, showOtpButton = conv.otp != null) {
                                 nav.push(Screen.Thread(conv.threadKey))

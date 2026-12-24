@@ -2,7 +2,6 @@ package org.newsms.organizer.ui
 
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -215,7 +214,7 @@ private fun SectionTitle(text: String) {
 }
 
 @Composable
-private fun BillRow(bill: MoneyBill, today: Long, onOpen: () -> Unit, onPaid: () -> Unit) {
+fun BillRow(bill: MoneyBill, today: Long, onOpen: () -> Unit, onPaid: () -> Unit) {
     val context = LocalContext.current
     val from = remember(bill.address) { ContactNames.display(context, bill.address) }
     val urgent = bill.dueEpochDay - today <= 1
@@ -271,34 +270,5 @@ private fun TxnRow(txn: MoneyTxn, onClick: () -> Unit) {
             color = if (credit) androidx.compose.ui.graphics.Color(0xFF2E7D32) else MaterialTheme.colorScheme.onSurface,
             fontWeight = FontWeight.SemiBold,
         )
-    }
-}
-
-/**
- * Small reminder card for the Home screen. It appears only when a bill is due in the next 3 days,
- * and never shows how much was spent: spending lives on the Money screen (the ₹ button).
- */
-@Composable
-fun BillsDueCard(onClick: () -> Unit) {
-    val today = LocalDate.now().toEpochDay()
-    val bills by rememberQuery(initial = emptyList<MoneyBill>()) {
-        Graph.money.indexNew()
-        Graph.money.openBills(today)
-    }
-    val soon = bills.filter { it.dueEpochDay - today <= 3 }
-    if (soon.isEmpty()) return
-    Card(
-        Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp).clickable(onClick = onClick),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer),
-    ) {
-        Box(Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
-            Text(
-                if (soon.size == 1) soon[0].let { "${it.billType} bill ${MoneyMath.dueText(it.dueEpochDay, today)}" + (it.amountPaise?.let { a -> " · ${MoneyMath.format(a)}" } ?: "") }
-                else "${soon.size} bills due in the next 3 days",
-                style = MaterialTheme.typography.titleSmall,
-                fontWeight = FontWeight.SemiBold,
-                color = MaterialTheme.colorScheme.error,
-            )
-        }
     }
 }

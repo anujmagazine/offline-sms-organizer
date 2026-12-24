@@ -38,6 +38,8 @@ object Notifier {
     private const val CH_GENERAL = "general"
     private const val CH_BILLS = "bills"
     private const val ID_BILL = 2
+    private const val CH_EVENTS = "events"
+    private const val ID_EVENT = 3
     const val KEY_REPLY = "reply_text"
 
     fun createChannels(context: Context) {
@@ -54,6 +56,9 @@ object Notifier {
                 NotificationChannel(CH_GENERAL, "App alerts", NotificationManager.IMPORTANCE_DEFAULT),
                 NotificationChannel(CH_BILLS, "Bill reminders", NotificationManager.IMPORTANCE_DEFAULT).apply {
                     description = "Bills due within 3 days"
+                },
+                NotificationChannel(CH_EVENTS, "Trip and appointment reminders", NotificationManager.IMPORTANCE_HIGH).apply {
+                    description = "Trains, flights, buses and appointments from your SMS"
                 },
             )
         )
@@ -188,6 +193,32 @@ object Notifier {
 
     fun cancelBill(context: Context, messageId: Long) {
         NotificationManagerCompat.from(context).cancel("bill:$messageId", ID_BILL)
+    }
+
+    fun showEventReminder(context: Context, e: org.newsms.organizer.core.UpcomingEvent, todayEpochDay: Long) {
+        val open = PendingIntent.getActivity(
+            context, 3,
+            Intent(context, MainActivity::class.java).setAction("open_upcoming").putExtra(MainActivity.EXTRA_OPEN_UPCOMING, true)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+        )
+        val detail = listOfNotNull(e.title, e.seats).joinToString(" · ") +
+            if (e.check) "\n⚠ A later SMS mentions a change. Check the message." else ""
+        val b = NotificationCompat.Builder(context, CH_EVENTS)
+            .setSmallIcon(R.drawable.ic_stat_message)
+            .setContentTitle("${e.kind.label}: ${org.newsms.organizer.core.EventMath.whenText(e, todayEpochDay)}")
+            .setContentText(detail)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(detail))
+            .setCategory(NotificationCompat.CATEGORY_REMINDER)
+            .setContentIntent(open)
+            .setAutoCancel(true)
+            .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
+            .addAction(0, "Open message", openThreadIntent(context, e.threadKey))
+        post(context, ID_EVENT, b, tag = "event:${e.key}")
+    }
+
+    fun cancelEvent(context: Context, key: String) {
+        NotificationManagerCompat.from(context).cancel("event:$key", ID_EVENT)
     }
 
     fun showSendFailed(context: Context, threadKey: String, address: String) {

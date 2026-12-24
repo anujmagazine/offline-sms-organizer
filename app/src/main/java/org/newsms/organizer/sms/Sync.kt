@@ -79,6 +79,7 @@ object Sync {
             }
             store.notifyChanged()
             if (!full) runCatching { previewNotifications(context, localMaxBefore) }
+            runCatching { org.newsms.organizer.notify.EventReminders.update(context.applicationContext) }
             runCatching { Graph.archiveOldOtps() }
             ImportSummary(read = read, result = result, errors = errors + mmsErrors, skippedOther = (smsTotal - smsRead - errors).coerceAtLeast(0))
         }

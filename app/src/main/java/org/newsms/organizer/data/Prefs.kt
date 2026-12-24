@@ -65,6 +65,11 @@ class Prefs(context: Context) {
         get() = sp.getBoolean("bill_reminders", true)
         set(v) = sp.edit { putBoolean("bill_reminders", v) }
 
+    /** Reminders for trains, flights, buses and appointments. */
+    var eventReminders: Boolean
+        get() = sp.getBoolean("event_reminders", true)
+        set(v) = sp.edit { putBoolean("event_reminders", v) }
+
     /** Archive OTP messages older than this many days. 0 = off. */
     var otpArchiveDays: Int
         get() = sp.getInt("otp_archive_days", 0)

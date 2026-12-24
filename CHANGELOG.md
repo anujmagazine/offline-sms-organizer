@@ -2,6 +2,11 @@
 
 Every version, with the bugs that were fixed. All dates are in December 2026.
 
+## 0.10.0 (24 December)
+- New: **Upcoming**. Trains, flights, buses and appointments from your SMS, together with bills, with reminders. Handles
+  cancellations and new times, and you can change or remove entries.
+- Fixed: a message from a new conversation could land out of sight above the top of the home screen.
+
 ## 0.9.2 (23 December)
 
 Second full review of the code, before announcing the app.

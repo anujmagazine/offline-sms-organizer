@@ -46,6 +46,7 @@ sealed class Screen {
     data object Blocked : Screen()
     data object Money : Screen()
     data object ArchivedOtps : Screen()
+    data object Upcoming : Screen()
 }
 
 class NavModel : ViewModel() {
@@ -117,6 +118,11 @@ class MainActivity : FragmentActivity() {
             nav.push(Screen.Money)
             return
         }
+        if (intent.getBooleanExtra(EXTRA_OPEN_UPCOMING, false)) {
+            nav.reset(Screen.Home)
+            nav.push(Screen.Upcoming)
+            return
+        }
         intent.getStringExtra(EXTRA_THREAD)?.let {
             nav.reset(Screen.Home)
             nav.push(Screen.Thread(it))
@@ -160,6 +166,7 @@ class MainActivity : FragmentActivity() {
     companion object {
         const val EXTRA_THREAD = "thread_key"
         const val EXTRA_OPEN_MONEY = "open_money"
+        const val EXTRA_OPEN_UPCOMING = "open_upcoming"
 
         /**
          * When the app last left the screen. Kept for the whole process, not per screen: Android re-creates the
@@ -185,6 +192,7 @@ fun AppRoot(nav: NavModel) {
         Screen.Blocked -> BlockedScreen(nav)
         Screen.Money -> MoneyScreen(nav)
         Screen.ArchivedOtps -> ArchivedOtpsScreen(nav)
+        Screen.Upcoming -> UpcomingScreen(nav)
     }
 }
 

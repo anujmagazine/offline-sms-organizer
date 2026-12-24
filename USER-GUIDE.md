@@ -132,8 +132,21 @@ The app checks every incoming SMS for common Indian scam patterns, on the phone 
 - It's a helper, not a guarantee: it can miss a new kind of scam or warn about a genuine message.
   If you've lost money, call **1930** (national cyber-crime helpline) straight away.
 
+### Upcoming: trips, appointments and bills
+Tap the **calendar icon** at the top of the home screen.
+- **What's listed:** trains, flights, buses and appointments from business SMS, and your bills to pay, by date.
+  SMS from ordinary mobile numbers aren't used, and neither are messages without a clear date.
+- **Tap an entry** to open its message. Always check your ticket: the app can miss or misread an SMS, and it can't know
+  about live delays.
+- **Changes:** if a later SMS cancels the booking or gives a new time, the entry is updated. If it isn't clear what changed,
+  you'll see "A later SMS mentions a change", and you should open the message.
+- **Wrong date or time?** Tap **⋮ › Change date or time**. **⋮ › Remove from Upcoming** takes it off the list; the message stays.
+- **Reminders:** around 7 pm the evening before, and about 3 hours before (not between 10 pm and 6 am). If the SMS has no
+  time, around 8 am on the day. Android can deliver them up to an hour late when the phone is asleep. Turn them off in
+  Settings › Upcoming.
+
 ### Money: spending and bills
-Tap **₹** at the top of the home screen. Totals are kept on this screen only, never on the home screen; the home screen just shows a reminder card when a bill is due in the next 3 days.
+Tap **₹** at the top of the home screen. Totals are kept on this screen only, never on the home screen; the home screen just shows a card for bills due in the next 3 days and trips or appointments today or tomorrow.
 - **Spent and received this month**, worked out from bank and card SMS in your Transactions tab. Use ‹ › to see other months.
 - **Bills to pay:** credit card statements, electricity, mobile, broadband and similar bills with a due date.
   Tap **Mark paid** when you've paid. Bills disappear by themselves when the biller sends a "payment received" SMS.
@@ -175,7 +188,7 @@ README). Back both up somewhere private, such as a pen drive, and never commit, 
 
 ---
 
-## 8. What works and what doesn't (version 0.9.2)
+## 8. What works and what doesn't (version 0.10.0)
 
 **Covered by automated tests:**
 - Copying messages, skipping duplicates, keeping exact timestamps, skipping messages you deleted
@@ -250,6 +263,13 @@ apart. It never makes calls.
 with conversations blurred underneath, frosted top bar and message box in a chat, solid message cards and bubbles,
 and switching it on and off in Settings without restarting. Still to see on real phones: smoothness while scrolling
 on older or cheaper phones.
+
+**Upcoming (0.10.0):** 16 automated tests cover made-up train, flight, bus and appointment SMS, wording that must not
+create an entry, changes and cancellations, and reminder times. On the emulator: updating from an older version kept all messages,
+the 7 pm reminder appeared with the app closed, a "rescheduled" SMS moved the train and its reminder, reminders were set
+again after a restart, and changing, removing and undoing worked. **Still to confirm:** real SMS from railways, airlines, bus
+companies and clinics, whose wording varies, and reminders on a real phone. If one is missed or wrong, tell us with
+made-up details.
 
 **Second review (0.9.2):** the whole code was read again before announcing the app, and 16 bugs were fixed (see the
 [changelog](CHANGELOG.md)). On the emulator: the missed-message bug was reproduced in 0.9.1 and gone in 0.9.2, deleting a

@@ -4,7 +4,7 @@
 [![License: GPL v3](https://img.shields.io/badge/License-GPLv3-blue.svg)](LICENSE)
 
 A private SMS app for Android that works fully offline. It was built to replace Microsoft SMS Organizer, which is
-being retired. It sorts your messages, makes OTPs easy to copy, warns about scams and tracks bills. Everything stays
+being retired. It sorts your messages, makes OTPs easy to copy, warns about scams, tracks bills and reminds you of trips and appointments. Everything stays
 on your phone: the app has **no internet permission**, no accounts, no analytics and no ads.
 
 It's tuned for India (DLT sender IDs, Indian bank SMS, Indian scam patterns), but works with any SMS.
@@ -17,9 +17,9 @@ It's tuned for India (DLT sender IDs, Indian bank SMS, Indian scam patterns), bu
 [Privacy](#privacy) · [Build from source](#build-from-source) · [Known limitations](#known-limitations) ·
 [Contributing](#contributing-and-security) · [License](#license)
 
-| Your messages, sorted | Scam warnings in plain words | Spending and bills |
-|---|---|---|
-| <img src="docs/images/home.png" width="240" alt="Home screen with category tabs and a Copy OTP button"> | <img src="docs/images/scam-warning.png" width="240" alt="A message flagged as a likely scam, with the reasons"> | <img src="docs/images/money.png" width="240" alt="Monthly spending and an upcoming electricity bill"> |
+| Your messages, sorted | Trips, appointments and bills | Scam warnings in plain words | Spending and bills |
+|---|---|---|---|
+| <img src="docs/images/home.png" width="200" alt="Home screen with category tabs and a Copy OTP button"> | <img src="docs/images/upcoming.png" width="200" alt="Upcoming screen with a train, a flight, appointments and a cancelled bus"> | <img src="docs/images/scam-warning.png" width="200" alt="A message flagged as a likely scam, with the reasons"> | <img src="docs/images/money.png" width="200" alt="Monthly spending and an upcoming electricity bill"> |
 
 <sub>All messages in these screenshots are made up.</sub>
 
@@ -36,12 +36,12 @@ done, and what hasn't.
 - **You don't have to switch to try it.** It starts in Preview mode, where your current SMS app keeps working and this
   app doesn't change anything in the phone's message storage.
 
-**What has been done** (as of version 0.9.2, 23 December 2026)
+**What has been done** (as of version 0.10.0, 24 December 2026)
 
 | | |
 |---|---|
-| **Time in development and testing** | 12 days, from 12 to 23 December 2026, over 14 versions |
-| **Automated tests** | 119, run on every change. They include 20,000 deliberately damaged picture messages and oversized messages built to crash the app |
+| **Time in development and testing** | 13 days, from 12 to 24 December 2026, over 15 versions |
+| **Automated tests** | 135, run on every change. They include 20,000 deliberately damaged picture messages and oversized messages built to crash the app |
 | **Bugs found and fixed** | More than 25, each listed in the [changelog](CHANGELOG.md) |
 | **Security reviews** | Two reviews of the source code (0.8.1 and 0.9.2). The problems they found are fixed and listed in the changelog |
 | **Tried on** | An Android 14 emulator, and the author's own Samsung phone, where it's the default SMS app |
@@ -52,7 +52,7 @@ done, and what hasn't.
 - **It was written with the help of an AI assistant (Claude)**, which also did the code reviews. No independent
   security professional has audited it. If you are one, [please look](SECURITY.md).
 - Not yet confirmed on real phones: picture messages from Indian carriers, two real SIMs, and phones that aren't
-  Samsung. The [user guide](USER-GUIDE.md#8-what-works-and-what-doesnt-version-092) lists exactly what was tested and how.
+  Samsung. The [user guide](USER-GUIDE.md#8-what-works-and-what-doesnt-version-0100) lists exactly what was tested and how.
 
 ## Install it, step by step
 
@@ -76,7 +76,7 @@ block, and it's how the author installs it too. If you'd rather not use a comput
 ### Step 2. Download two things on the computer
 
 1. **The app:** open the [latest release](https://github.com/anujmagazine/offline-sms-organizer/releases/latest) and, under
-   **Assets**, download **`OfflineSmsOrganizer-0.9.2.apk`** (or the newest version shown). Only download it from this
+   **Assets**, download **`OfflineSmsOrganizer-0.10.0.apk`** (or the newest version shown). Only download it from this
    GitHub page.
 2. **Google's USB tool (adb):** open
    [SDK Platform-Tools](https://developer.android.com/tools/releases/platform-tools), and download the one for
@@ -116,7 +116,7 @@ block, and it's how the author installs it too. If you'd rather not use a comput
 
    | Windows | Mac and Linux |
    |---|---|
-   | `adb install -r OfflineSmsOrganizer-0.9.2.apk` | `./adb install -r OfflineSmsOrganizer-0.9.2.apk` |
+   | `adb install -r OfflineSmsOrganizer-0.10.0.apk` | `./adb install -r OfflineSmsOrganizer-0.10.0.apk` |
 
    It's done when you see **`Success`**. If the phone shows a message about the app during the install, choose to install it.
 
@@ -195,8 +195,8 @@ through extra steps. Google says installing over USB with adb, as above, will ke
 
 ### Check that your download is genuine (optional)
 
-Each release lists the SHA-256 checksum of its APK. To compare, run `certutil -hashfile OfflineSmsOrganizer-0.9.2.apk SHA256`
-on Windows, or `shasum -a 256 OfflineSmsOrganizer-0.9.2.apk` on Mac and Linux. Official releases are always signed with the
+Each release lists the SHA-256 checksum of its APK. To compare, run `certutil -hashfile OfflineSmsOrganizer-0.10.0.apk SHA256`
+on Windows, or `shasum -a 256 OfflineSmsOrganizer-0.10.0.apk` on Mac and Linux. Official releases are always signed with the
 certificate whose SHA-256 fingerprint is:
 
 ```
@@ -226,6 +226,12 @@ certificate whose SHA-256 fingerprint is:
 - An OTP that arrives during a phone or WhatsApp call gets an "On a call? Don't share this OTP" warning.
 - Optional: hide the app from screen-sharing apps (AnyDesk, TeamViewer), screen recordings and screenshots.
 
+**Upcoming**
+- Trains, flights, buses and appointments from your SMS in one list by date, together with bills to pay.
+- Reminders around 7 pm the evening before and about 3 hours before. Later SMS about a cancellation or new time update
+  the entry, and if a change isn't clear, the app asks you to check the message.
+- You can change the date or time of an entry, or remove it.
+
 **Money**
 - Monthly spending and income worked out from bank SMS, upcoming bills with due dates, and bill reminders.
 
@@ -251,7 +257,7 @@ Until you make Offline SMS Organizer the default, it runs in **Preview mode**.
 |---|---|---|
 | Shows, sorts and searches all your messages | ✅ | ✅ |
 | Notifications for new messages, with Copy OTP | ✅ (your other app notifies too; this can be turned off in Settings) | ✅ |
-| Scam warnings and Money | ✅ | ✅ |
+| Scam warnings, Upcoming and Money | ✅ | ✅ |
 | Sending SMS, and Reply from a notification | ❌ | ✅ |
 | Saves received messages to the phone's SMS storage | ❌ (your other app does) | ✅ |
 | Downloads picture messages (MMS) | ❌ (shown once your other app has downloaded them) | ✅ |
@@ -271,9 +277,10 @@ back at any time in **phone Settings › Apps › Choose default apps › SMS ap
 | Notifications | To show new messages and OTPs |
 | Biometrics | For the optional app lock |
 | Vibrate | For notifications |
+| Run at startup | To set trip and appointment reminders again after a restart |
 | Ignore battery optimization | Optional, so that phones like Samsung don't delay OTP notifications |
 
-Some small permissions come from Google's libraries for scheduled work and fingerprint unlock: run at startup, keep the
+Some small permissions come from Google's libraries for scheduled work and fingerprint unlock: keep the
 phone awake briefly, foreground service, and view network state. "View network state" only tells an app *whether* the
 phone is connected. It doesn't let it connect to anything.
 
@@ -362,11 +369,11 @@ All code is in `app/src/main/java/org/newsms/organizer/`; tests are in `app/src/
 
 | Package | What's in it |
 |---|---|
-| `core` | Pure Kotlin with no Android code: sender addresses, OTP extraction, categorizer, scam checks, bank and bill SMS parser, MMS format reader, backup encryption |
+| `core` | Pure Kotlin with no Android code: sender addresses, OTP extraction, categorizer, scam checks, bank and bill SMS parser, trip and appointment parser, MMS format reader, backup encryption |
 | `data` | The app's SQLite database (with FTS4 search), sender rules, settings, backup key |
 | `sms` | Reading and writing the phone's SMS and MMS storage, sync, sending and receiving |
 | `backup` | XML backup import and export, weekly backup worker |
-| `notify` | Notifications and their buttons (Copy OTP, Reply, Mark read), bill reminders, MMS retries |
+| `notify` | Notifications and their buttons (Copy OTP, Reply, Mark read), bill, trip and appointment reminders, MMS retries |
 | `ui` | Jetpack Compose screens |
 
 Third-party libraries are AndroidX/Jetpack Compose and [Haze](https://github.com/chrisbanes/haze) (glass blur), all
@@ -379,7 +386,9 @@ categories, OTPs, search, your sender choices, and messages imported from backup
 
 - **Picture messages:** received, but sending pictures or replying to group messages isn't supported yet. Picture
   messages aren't included in backup files (they stay in the phone's storage).
-- **Backups** don't yet include your app choices (moved or blocked senders, bills marked paid).
+- **Backups** don't yet include your app choices (moved or blocked senders, bills marked paid, changes to Upcoming).
+- **Upcoming reads only what the SMS says.** It can miss a message or get one wrong, and it can't know about live delays.
+  It has been tested with made-up messages, not yet with many real ones. Always check your ticket.
 - **RCS** (Google's chat features) isn't available to third-party apps, so only SMS and MMS are supported.
 - **Spending totals are approximate.** They depend on your bank sending an SMS in a format the app recognises.
 - **Scam warnings are a helper, not a guarantee.** They look only at the message itself, with no online lookups, so

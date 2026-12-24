@@ -85,6 +85,7 @@ fun SettingsScreen(nav: NavModel) {
     var appLock by remember { mutableStateOf(Graph.prefs.appLock) }
     var screenProtect by remember { mutableStateOf(Graph.prefs.screenProtect) }
     var notifyNotDefault by remember { mutableStateOf(Graph.prefs.notifyWhenNotDefault) }
+    var eventReminders by remember { mutableStateOf(Graph.prefs.eventReminders) }
     var billReminders by remember { mutableStateOf(Graph.prefs.billReminders) }
     var otpDays by remember { mutableStateOf(Graph.prefs.otpArchiveDays) }
     var pendingOtpDays by remember { mutableStateOf<Int?>(null) }
@@ -288,6 +289,25 @@ fun SettingsScreen(nav: NavModel) {
                 OutlinedButton(onClick = {
                     context.startActivity(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName))
                 }) { Text("Notification categories") }
+            }
+
+            Section("Upcoming") {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text("Trip and appointment reminders", fontWeight = FontWeight.Medium)
+                        Text(
+                            "For trains, flights, buses and appointments in your SMS: around 7 pm the evening before, and about 3 hours before " +
+                                "(not between 10 pm and 6 am). If the SMS has no time, around 8 am on the day.",
+                            style = MaterialTheme.typography.bodySmall,
+                        )
+                    }
+                    Switch(checked = eventReminders, onCheckedChange = {
+                        eventReminders = it
+                        Graph.prefs.eventReminders = it
+                        scope.launch(Dispatchers.IO) { org.newsms.organizer.notify.EventReminders.update(context.applicationContext) }
+                    })
+                }
+                OutlinedButton(onClick = { nav.push(Screen.Upcoming) }) { Text("Open Upcoming") }
             }
 
             Section("Money") {
