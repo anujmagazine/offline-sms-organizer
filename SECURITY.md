@@ -21,5 +21,6 @@ Only the latest release gets security fixes.
 - No Android cloud backup or device-to-device transfer of app data.
 - Password-protected backups use AES-256-GCM with a key derived from the password (PBKDF2-HMAC-SHA256,
   310,000 iterations). The password is never stored.
+- The yearly summary picture contains only counts, a date and a title: no names, phone numbers, amounts or message text.
 
 A way to break any of these is a security bug, and so is a way for a received SMS or MMS to crash the app.

@@ -4,8 +4,9 @@
 [![License: GPL v3](https://img.shields.io/badge/License-GPLv3-blue.svg)](LICENSE)
 
 A private SMS app for Android that works fully offline. It was built to replace Microsoft SMS Organizer, which is
-being retired. It sorts your messages, makes OTPs easy to copy, warns about scams, tracks bills and reminds you of trips and appointments. Everything stays
-on your phone: the app has **no internet permission**, no accounts, no analytics and no ads.
+being retired. It sorts your messages, makes OTPs easy to copy, warns about scams, adds up your spending, and reminds you
+of bills, trips and appointments. Everything stays on your phone: the app has **no internet permission**, no accounts, no
+analytics and no ads.
 
 It's tuned for India (DLT sender IDs, Indian bank SMS, Indian scam patterns), but works with any SMS.
 
@@ -19,7 +20,7 @@ It's tuned for India (DLT sender IDs, Indian bank SMS, Indian scam patterns), bu
 
 | Your messages, sorted | Trips, appointments and bills | Scam warnings in plain words | Spending and bills |
 |---|---|---|---|
-| <img src="docs/images/home.png" width="200" alt="Home screen with category tabs and a Copy OTP button"> | <img src="docs/images/upcoming.png" width="200" alt="Upcoming screen with a train, a flight, appointments and a cancelled bus"> | <img src="docs/images/scam-warning.png" width="200" alt="A message flagged as a likely scam, with the reasons"> | <img src="docs/images/money.png" width="200" alt="Monthly spending and an upcoming electricity bill"> |
+| <img src="docs/images/home.png" width="200" alt="Home screen with an upcoming train, category tabs and a Copy OTP button"> | <img src="docs/images/upcoming.png" width="200" alt="Upcoming screen with a train, a flight, appointments and a cancelled bus"> | <img src="docs/images/scam-warning.png" width="200" alt="A message flagged as a likely scam, with the reasons"> | <img src="docs/images/money.png" width="200" alt="Monthly spending and an upcoming electricity bill"> |
 
 <sub>All messages in these screenshots are made up.</sub>
 
@@ -227,7 +228,8 @@ certificate whose SHA-256 fingerprint is:
 - Optional: hide the app from screen-sharing apps (AnyDesk, TeamViewer), screen recordings and screenshots.
 
 **Upcoming**
-- Trains, flights, buses and appointments from your SMS in one list by date, together with bills to pay.
+- Trains, flights, buses and appointments from your SMS in one list by date, together with bills to pay. Tap the calendar
+  icon to open it. Trips and appointments for today or tomorrow, and bills due within 3 days, also show on the home screen.
 - Reminders around 7 pm the evening before and about 3 hours before. Later SMS about a cancellation or new time update
   the entry, and if a change isn't clear, the app asks you to check the message.
 - You can change the date or time of an entry, or remove it.
@@ -244,7 +246,10 @@ certificate whose SHA-256 fingerprint is:
 - Follows your phone's colours (Material You) and dark mode.
 - Optional **glass look**: frosted-glass bars over a soft colour background on the home and chat screens. Message
   text, OTPs and scam warnings stay on solid backgrounds. Turn it on in **Settings › Look**.
-- There's also a small surprise hidden in Settings. If you know how to unlock Android's own secret, you know how to find it. 🎉
+
+**A hidden surprise** 🎉
+- There's a small year-end treat hidden in Settings. If you know how to unlock Android's own secret, you know how to find it.
+  (Stuck? The [user guide](USER-GUIDE.md#a-hidden-surprise) has a spoiler.)
 
 **Picture and group messages (MMS)**
 - Receives photos and group messages. Android's own MMS service downloads them; the app still has no internet access.
@@ -295,7 +300,10 @@ it, and you can run `aapt2 dump permissions app-release.apk` yourself (`aapt2` c
   access, even from a library. Every automatic build on GitHub checks that the APK still has no INTERNET permission.
 - **No message text, OTPs or phone numbers in logs.**
 - **No Android cloud backup or phone-to-phone transfer** (such as Samsung Smart Switch) of the app's data. Messages
-  leave the phone only in backup files you create yourself, optionally password-protected.
+  leave the phone only in backup files you create yourself, optionally password-protected, or when you send or share
+  something yourself.
+- **The picture you can share from the hidden surprise** has only counts, a date and a fun title: no names, phone numbers,
+  amounts or message text. Nothing is shared until you tap the button and choose where to send it.
 - **Nothing is deleted without asking.** Copying from the phone only reads it. Scam handling only moves messages to
   Spam, and OTP cleanup only archives them.
 
@@ -370,7 +378,7 @@ All code is in `app/src/main/java/org/newsms/organizer/`; tests are in `app/src/
 
 | Package | What's in it |
 |---|---|
-| `core` | Pure Kotlin with no Android code: sender addresses, OTP extraction, categorizer, scam checks, bank and bill SMS parser, trip and appointment parser, MMS format reader, backup encryption |
+| `core` | Pure Kotlin with no Android code: sender addresses, OTP extraction, categorizer, scam checks, bank and bill SMS parser, trip and appointment parser, yearly summary, MMS format reader, backup encryption |
 | `data` | The app's SQLite database (with FTS4 search), sender rules, settings, backup key |
 | `sms` | Reading and writing the phone's SMS and MMS storage, sync, sending and receiving |
 | `backup` | XML backup import and export, weekly backup worker |
@@ -391,6 +399,7 @@ categories, OTPs, search, your sender choices, and messages imported from backup
 - **Upcoming reads only what the SMS says.** It can miss a message or get one wrong, and it can't know about live delays.
   It has been tested with made-up messages, not yet with many real ones. Always check your ticket.
 - **RCS** (Google's chat features) isn't available to third-party apps, so only SMS and MMS are supported.
+- **The hidden yearly summary** counts only messages still in the app, so deleted ones are missing.
 - **Spending totals are approximate.** They depend on your bank sending an SMS in a format the app recognises.
 - **Scam warnings are a helper, not a guarantee.** They look only at the message itself, with no online lookups, so
   they can miss a new kind of scam or occasionally warn about a genuine message.

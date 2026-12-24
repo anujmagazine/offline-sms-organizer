@@ -1,7 +1,8 @@
 # Offline SMS Organizer: User Guide
 
 A private SMS app for Android. It keeps all your messages on your phone, has no internet access,
-and sorts messages into **Personal, Transactions, OTP, Promotions and Spam**.
+sorts messages into **Personal, Transactions, OTP, Promotions and Spam**, warns about scams, and lists your
+upcoming trips, appointments and bills.
 
 Not installed yet? Start with [Install it, step by step](README.md#install-it-step-by-step).
 
@@ -67,7 +68,8 @@ the same file more than once.
 - **Phone-to-phone copy (Smart Switch) doesn't carry this app's messages or settings**, and neither does Google's
   backup. That's on purpose, so your messages never leave the phone that way. Move to a new phone with the app's own
   backup file as above.
-- Picture messages and your app choices (moved or blocked senders, bills marked paid) aren't in backups yet.
+- Picture messages and your app choices (moved or blocked senders, bills marked paid, changes to Upcoming) aren't in
+  backups yet.
 
 ---
 
@@ -146,12 +148,19 @@ Tap the **calendar icon** at the top of the home screen.
   Settings › Upcoming.
 
 ### A hidden surprise
-Somewhere in Settings there's "Your year in SMS": your OTPs, scams, busiest day and most persistent advertiser. It's worked out on
-the phone. You can share it as a picture, which has only counts, a date and a fun title: no names, numbers, amounts or message text.
-Messages you deleted aren't counted. <details><summary>Show me where (spoiler)</summary>Settings › About: tap the version number 7 times.</details>
+Somewhere in Settings there's **"Your year in SMS"**: a set of cards to swipe through, all worked out on the phone.
+- **What it shows:** messages received, OTPs, likely scams, your busiest day, your most persistent advertiser, and how much
+  came from actual people. In January it opens on the year that just ended. Use ‹ › to see other years.
+- **Sharing:** the last card is a picture with only counts, a date and a fun title. It has no names, phone numbers, amounts or
+  message text. Nothing is shared until you tap **Share this picture** and choose where to send it.
+- **Good to know:** archived OTPs are counted, but messages you deleted aren't. The scam count is the app's best guess. It needs
+  at least 20 messages from that year.
+
+<details><summary>Show me where (spoiler)</summary>Settings › About: tap the version number 7 times.</details>
 
 ### Money: spending and bills
-Tap **₹** at the top of the home screen. Totals are kept on this screen only, never on the home screen; the home screen just shows a card for bills due in the next 3 days and trips or appointments today or tomorrow.
+Tap **₹** at the top of the home screen. Totals are kept on this screen only, never on the home screen. The home screen just
+shows a card for bills due in the next 3 days, and trips or appointments today or tomorrow.
 - **Spent and received this month**, worked out from bank and card SMS in your Transactions tab. Use ‹ › to see other months.
 - **Bills to pay:** credit card statements, electricity, mobile, broadband and similar bills with a due date.
   Tap **Mark paid** when you've paid. Bills disappear by themselves when the biller sends a "payment received" SMS.
@@ -189,6 +198,8 @@ README). Back both up somewhere private, such as a pen drive, and never commit, 
 | No notifications in Preview mode | Check **Settings › Notifications & reliability › Notify even when not the default SMS app** is on, and that notifications are allowed for the app. |
 | Two notifications for each message | In Preview mode your current SMS app notifies too. Turn off one of them, for example **Notify even when not the default SMS app** in this app's Settings. |
 | A picture or group message doesn't arrive | Picture messages need **mobile data switched on** (they don't come over Wi-Fi). The app retries a few times; if it still fails you'll get a "Couldn't download a picture message" alert. Turn mobile data on and ask them to send it again. |
+| A trip or appointment isn't in Upcoming | It needs a business SMS with a clear date. Ones from ordinary mobile numbers aren't used. If a business SMS was missed, [tell us](https://github.com/anujmagazine/offline-sms-organizer/issues/new/choose) with made-up details. |
+| No reminder for a trip | Check **Settings › Upcoming**, and that notifications are allowed for the app. Reminders can be up to an hour late when the phone is asleep. |
 | Can't reply to a bank/brand sender | Those senders (like VM-HDFCBK) can't receive SMS. That's normal. |
 
 ---
@@ -264,11 +275,6 @@ apart. It never makes calls.
 - Microsoft's server features: live train/flight status, cloud spam lists, names for unknown numbers.
 - Importing backup files adds messages to this app only. It doesn't write them back into the phone's SMS storage.
 
-**Glass look (0.9.0):** checked on the emulator in light and dark mode: frosted top bar and tabs on the home screen
-with conversations blurred underneath, frosted top bar and message box in a chat, solid message cards and bubbles,
-and switching it on and off in Settings without restarting. Still to see on real phones: smoothness while scrolling
-on older or cheaper phones.
-
 **Your year in SMS (0.11.0):** automated tests check the counts and that no sender reaches the shared picture. On the
 emulator, the totals matched a made-up year of 3,678 messages, and the picture opened in Android's share window.
 
@@ -278,6 +284,11 @@ the 7 pm reminder appeared with the app closed, a "rescheduled" SMS moved the tr
 again after a restart, and changing, removing and undoing worked. **Still to confirm:** real SMS from railways, airlines, bus
 companies and clinics, whose wording varies, and reminders on a real phone. If one is missed or wrong, tell us with
 made-up details.
+
+**Glass look (0.9.0):** checked on the emulator in light and dark mode: frosted top bar and tabs on the home screen
+with conversations blurred underneath, frosted top bar and message box in a chat, solid message cards and bubbles,
+and switching it on and off in Settings without restarting. Still to see on real phones: smoothness while scrolling
+on older or cheaper phones.
 
 **Second review (0.9.2):** the whole code was read again before announcing the app, and 16 bugs were fixed (see the
 [changelog](CHANGELOG.md)). On the emulator: the missed-message bug was reproduced in 0.9.1 and gone in 0.9.2, deleting a
