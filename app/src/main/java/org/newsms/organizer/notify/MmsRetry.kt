@@ -17,8 +17,11 @@ class MmsRetry(context: Context, params: WorkerParameters) : Worker(context, par
     }
 
     companion object {
-        fun schedule(context: Context, delayMinutes: Long = 5) {
-            val req = OneTimeWorkRequestBuilder<MmsRetry>().setInitialDelay(delayMinutes, TimeUnit.MINUTES).build()
+        /** 5 minutes, then 20 minutes, 1 hour 20 and 5 hours 20: mobile data may be off for a while. */
+        fun delayMinutes(attempts: Int): Long = 5L shl (2 * (attempts - 1).coerceIn(0, 3))
+
+        fun schedule(context: Context, attempts: Int) {
+            val req = OneTimeWorkRequestBuilder<MmsRetry>().setInitialDelay(delayMinutes(attempts), TimeUnit.MINUTES).build()
             WorkManager.getInstance(context).enqueueUniqueWork("mms_retry", ExistingWorkPolicy.REPLACE, req)
         }
     }

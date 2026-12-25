@@ -319,8 +319,11 @@ class NotificationActionReceiver : BroadcastReceiver() {
                     try {
                         // Reply from the SIM that received the message.
                         val sim = Graph.store.lastReceivedSim(threadKey) ?: Graph.prefs.preferredSubId
-                        SmsActions.send(context, address, text, sim)
-                        SmsActions.markThreadRead(context, threadKey)
+                        if (SmsActions.send(context, address, text, sim) >= 0) SmsActions.markThreadRead(context, threadKey)
+                        else {
+                            Notifier.showIncoming(context, threadKey) // stops the "sending" spinner
+                            Notifier.showSendFailed(context, threadKey, address)
+                        }
                     } finally {
                         pending.finish()
                     }

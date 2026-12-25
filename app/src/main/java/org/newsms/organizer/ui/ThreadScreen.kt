@@ -6,8 +6,6 @@ import androidx.compose.ui.graphics.Color
 import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.hazeSource
 import dev.chrisbanes.haze.rememberHazeState
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
@@ -19,6 +17,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
@@ -82,9 +81,11 @@ fun ThreadScreen(nav: NavModel, threadKey: String) {
     val messages by rememberQuery(threadKey, initial = emptyList<Msg>()) { Graph.store.threadMessages(threadKey) }
     val rule by rememberQuery(threadKey, initial = null as SenderRule?) { Graph.store.rule(threadKey) }
     val address = messages.lastOrNull { it.incoming }?.address ?: messages.lastOrNull()?.address ?: threadKey
-    val name = remember(address) { ContactNames.display(context, address) }
+    val name = contactName(address)
     val isDefault = remember(tick) { DefaultSms.isDefault(context) }
     val category = messages.lastOrNull { it.category != Category.OTP }?.category ?: messages.lastOrNull()?.category
+
+    val simLabels = remember(tick) { Sims.list(context).associate { it.subId to "SIM ${it.slot + 1}" } }
 
     var menuOpen by remember { mutableStateOf(false) }
     var confirmDeleteThread by remember { mutableStateOf(false) }
@@ -118,7 +119,7 @@ fun ThreadScreen(nav: NavModel, threadKey: String) {
                             category?.label,
                             "Blocked".takeIf { rule?.blocked == true },
                         ).joinToString(" · ")
-                        if (sub.isNotEmpty()) Text(sub, style = MaterialTheme.typography.labelMedium)
+                        if (sub.isNotEmpty()) Text(sub, style = MaterialTheme.typography.labelMedium, maxLines = 2, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
                     }
                 },
                 actions = {
@@ -146,7 +147,6 @@ fun ThreadScreen(nav: NavModel, threadKey: String) {
                 threadKey = threadKey,
                 address = address,
                 isDefault = isDefault,
-                onMakeDefault = { },
                 glass = if (glass) hazeState else null,
             )
         },
@@ -166,7 +166,7 @@ fun ThreadScreen(nav: NavModel, threadKey: String) {
             items(reversed.size, key = { reversed[it].id }) { i ->
                 val m = reversed[i]
                 val older = reversed.getOrNull(i + 1)
-                Bubble(m, onLongPress = { selected = m })
+                Bubble(m, simLabels[m.subId], onLongPress = { selected = m })
                 if (older == null || dayHeader(older.date) != dayHeader(m.date)) {
                     if (glass) {
                         // A small solid pill, so the date stays readable on the colour background.
@@ -235,7 +235,7 @@ fun ThreadScreen(nav: NavModel, threadKey: String) {
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun Bubble(m: Msg, onLongPress: () -> Unit) {
+private fun Bubble(m: Msg, simLabel: String?, onLongPress: () -> Unit) {
     val senderName = if (m.incoming && m.sender != null) {
         val ctx = LocalContext.current
         remember(m.sender) { ContactNames.display(ctx, m.sender) }
@@ -268,7 +268,7 @@ private fun Bubble(m: Msg, onLongPress: () -> Unit) {
                     FilledTonalButton(
                         onClick = { Notifier.copyOtp(context, m.otp) },
                         contentPadding = PaddingValues(horizontal = 12.dp),
-                        modifier = Modifier.padding(top = 6.dp).height(34.dp),
+                        modifier = Modifier.padding(top = 6.dp).heightIn(min = 34.dp),
                     ) { Text("Copy OTP ${m.otp}") }
                 }
                 val status = when (m.type) {
@@ -276,7 +276,7 @@ private fun Bubble(m: Msg, onLongPress: () -> Unit) {
                     SmsType.FAILED -> " · Not sent — long-press to retry"
                     else -> ""
                 }
-                val sim = remember(m.subId) { Sims.labelFor(context, m.subId)?.let { " · $it" } ?: "" }
+                val sim = simLabel?.let { " · $it" } ?: ""
                 Text(
                     shortTimeOfDay(m.date) + sim + status,
                     style = MaterialTheme.typography.labelSmall,
@@ -292,12 +292,10 @@ private fun shortTimeOfDay(millis: Long): String =
     java.text.SimpleDateFormat("h:mm a", java.util.Locale.getDefault()).format(java.util.Date(millis))
 
 @Composable
-private fun Composer(threadKey: String, address: String, isDefault: Boolean, onMakeDefault: () -> Unit, glass: HazeState? = null) {
+private fun Composer(threadKey: String, address: String, isDefault: Boolean, glass: HazeState? = null) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    val makeDefault = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) {
-        Graph.resumeTick.value++
-    }
+    val makeDefault = rememberMakeDefault()
     Surface(
         tonalElevation = if (glass != null) 0.dp else 3.dp,
         color = if (glass != null) Color.Transparent else MaterialTheme.colorScheme.surface,
@@ -315,7 +313,7 @@ private fun Composer(threadKey: String, address: String, isDefault: Boolean, onM
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text("To reply, make this your default SMS app.", Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
-                TextButton(onClick = { DefaultSms.requestIntent(context)?.let { makeDefault.launch(it) } }) { Text("Make default") }
+                TextButton(onClick = { makeDefault() }) { Text("Make default") }
             }
             else -> {
                 var text by rememberSaveable(threadKey) { mutableStateOf("") }
@@ -355,7 +353,7 @@ private fun Composer(threadKey: String, address: String, isDefault: Boolean, onM
 
 @Composable
 fun SimPicker(sims: List<org.newsms.organizer.sms.Sim>, subId: Int, onPick: (Int) -> Unit) {
-    Row(Modifier.padding(bottom = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    androidx.compose.foundation.layout.FlowRow(Modifier.padding(bottom = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         sims.forEach { sim ->
             androidx.compose.material3.FilterChip(
                 selected = sim.subId == subId,

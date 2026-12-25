@@ -28,7 +28,7 @@ object Ops {
             try {
                 val result = block { done, total -> _state.value = OpState(title, true, done, total) }
                 _state.value = OpState(title, running = false, result = result)
-            } catch (e: Exception) {
+            } catch (e: Throwable) { // also out of memory on a huge file: never leave the job "running"
                 // Message text is never included here, only the kind of error.
                 _state.value = OpState(title, running = false, result = "Failed: ${e.message ?: e.javaClass.simpleName}", failed = true)
             }

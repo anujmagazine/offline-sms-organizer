@@ -9,7 +9,9 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.AlertDialog
@@ -81,12 +83,13 @@ fun MessageText(body: String, flagged: Boolean, style: androidx.compose.ui.text.
         Text(body, style = style)
     } else {
         val linkColor = MaterialTheme.colorScheme.primary
-        val text = remember(body, links, linkColor) {
+        val riskyColor = riskColor()
+        val text = remember(body, links, linkColor, riskyColor) {
             buildAnnotatedString {
                 var at = 0
                 for (l in links) {
                     append(body.substring(at, l.start))
-                    val spanStyle = SpanStyle(color = if (l.risky) Color(0xFFC62828) else linkColor, textDecoration = TextDecoration.Underline)
+                    val spanStyle = SpanStyle(color = if (l.risky) riskyColor else linkColor, textDecoration = TextDecoration.Underline)
                     withLink(LinkAnnotation.Clickable(l.text, TextLinkStyles(spanStyle)) { asking = l }) { append(l.text) }
                     at = l.end
                 }
@@ -115,7 +118,7 @@ private fun LinkCheckDialog(link: ScamCheck.Link, messageFlagged: Boolean, onDis
         icon = if (risky) ({ Icon(Icons.Default.Warning, contentDescription = null, tint = MaterialTheme.colorScheme.error) }) else null,
         title = { Text(if (risky) "This link may be unsafe" else "Open this link?") },
         text = {
-            Column {
+            Column(Modifier.verticalScroll(rememberScrollState())) {
                 Text("Website", style = MaterialTheme.typography.labelMedium)
                 Text(link.host, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                 link.risks.forEach { Text("• $it", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(top = 6.dp)) }

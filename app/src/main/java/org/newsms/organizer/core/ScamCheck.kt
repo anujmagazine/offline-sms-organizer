@@ -19,8 +19,8 @@ object ScamCheck {
         val risky get() = kinds.isNotEmpty()
         val risks: List<String> get() = kinds.values.toList()
         /** Address to open. The scheme is lower-cased ("HTTPS://" would match no browser). */
-        val url: String get() = if (text.contains("://")) text.substringBefore("://").lowercase() + "://" + text.substringAfter("://")
-            else "https://$text"
+        val url: String get() = (if (text.contains("://")) text.substringBefore("://").lowercase() + "://" + text.substringAfter("://")
+            else "https://$text").replace('\\', '/') // what browsers do with it, so the address checked is the address opened
     }
 
     // ---------- Links ----------
@@ -33,7 +33,12 @@ object ScamCheck {
         "(?i)(?<![@\\w.])((?:https?://|www\\.)[^\\s<>\"]+|(?:[a-z0-9-]{1,63}\\.){1,8}(?:$TLDS)(?![a-z0-9-])(?:[/?#][^\\s<>\"]*)?)"
     )
     private val headerLike = Regex("^[A-Za-z]{2}-[A-Za-z0-9]{2,}$")
-    private val ipHost = Regex("^\\d{1,3}(\\.\\d{1,3}){3}$")
+    /** 192.0.2.1, and the odd ways of writing it that browsers also accept (0x7f.1, 3221225985). */
+    private val ipHost = Regex("^(.+\\.)?(\\d+|0x[0-9a-f]*)$")
+    private val bareNumberHost = Regex("^(\\d{8,10}|0x[0-9a-f]{7,8})$")
+    private val appFile = Regex("\\.(apk|apks|apkm|xapk)(?![a-z0-9])")
+    /** Only Indian government bodies and licensed banks can get these. */
+    private val restrictedEndings = listOf("gov.in", "nic.in", "bank.in")
 
     private val shorteners = setOf(
         "bit.ly", "tinyurl.com", "cutt.ly", "is.gd", "rb.gy", "t.ly", "shorturl.at", "goo.gl", "ow.ly", "tiny.cc",
@@ -47,11 +52,11 @@ object ScamCheck {
 
     /** Brand names scammers copy in web addresses, with the brand's real websites. */
     private val brands: Map<String, List<String>> = mapOf(
-        "sbi" to listOf("sbi.co.in", "onlinesbi.sbi", "sbi.bank.in", "sbicard.com", "yonosbi.sbi"),
-        "hdfc" to listOf("hdfcbank.com", "hdfc.bank.in", "hdfclife.com", "hdfcergo.com"),
-        "icici" to listOf("icicibank.com", "icici.bank.in", "iciciprulife.com", "icicilombard.com"),
-        "axis" to listOf("axisbank.com", "axis.bank.in"),
-        "kotak" to listOf("kotak.com", "kotak.bank.in"),
+        "sbi" to listOf("sbi.co.in", "onlinesbi.sbi", "sbi.bank.in", "sbicard.com", "yonosbi.sbi", "sbilife.co.in", "sbigeneral.in", "sbimf.com"),
+        "hdfc" to listOf("hdfcbank.com", "hdfc.bank.in", "hdfclife.com", "hdfcergo.com", "hdfcsec.com", "hdfcfund.com"),
+        "icici" to listOf("icicibank.com", "icici.bank.in", "iciciprulife.com", "icicilombard.com", "icicidirect.com", "icicipruamc.com"),
+        "axis" to listOf("axisbank.com", "axis.bank.in", "axismf.com", "axisdirect.in"),
+        "kotak" to listOf("kotak.com", "kotak.bank.in", "kotaksecurities.com", "kotakmf.com"),
         "paytm" to listOf("paytm.com", "paytm.me"),
         "phonepe" to listOf("phonepe.com"),
         "amazon" to listOf("amazon.in", "amazon.com", "amzn.in", "amzn.to"),
@@ -66,34 +71,38 @@ object ScamCheck {
         "challan" to listOf("parivahan.gov.in"),
         "parivahan" to listOf("parivahan.gov.in"),
         "airtel" to listOf("airtel.in", "airtel.com", "i.airtel.in"),
-        "jio" to listOf("jio.com"),
+        "jio" to listOf("jio.com", "jiomart.com", "jiohotstar.com", "jiosaavn.com"),
         "bescom" to listOf("bescom.co.in", "bescom.karnataka.gov.in"),
         "tatapower" to listOf("tatapower.com"),
         "bsnl" to listOf("bsnl.co.in"),
     )
 
-    fun links(body: String): List<Link> = linkRegex.findAll(body).mapNotNull { m ->
+    fun links(body: String): List<Link> = linkRegex.findAll(body.take(OtpExtractor.MAX_CHECKED)).mapNotNull { m ->
         var text = m.value
         while (text.isNotEmpty() && text.last() in ".,;:!?)]}'\"") text = text.dropLast(1)
         val host = hostOf(text) ?: return@mapNotNull null
         Link(m.range.first, m.range.first + text.length, text, host, linkRisks(text, host))
     }.toList()
 
+    /** The part that names the website, with anything before an @. Browsers read "\" as "/", so it ends there too. */
+    private fun authorityOf(text: String): String =
+        text.substringAfter("://", text).substringBefore('/').substringBefore('\\').substringBefore('?').substringBefore('#')
+
     private fun hostOf(text: String): String? {
-        val noScheme = text.substringAfter("://", text)
-        val host = noScheme.substringBefore('/').substringBefore('?').substringBefore('#')
-            .substringAfterLast('@').substringBefore(':').lowercase().removePrefix("www.")
-        return host.takeIf { it.contains('.') && it.length >= 4 }
+        val host = authorityOf(text).substringAfterLast('@').substringBefore(':').lowercase().removePrefix("www.").trimEnd('.')
+        return host.takeIf { it.contains('.') && it.length >= 4 || bareNumberHost.matches(it) }
     }
 
     private fun isOrUnder(host: String, domain: String) = host == domain || host.endsWith(".$domain")
 
     private fun linkRisks(text: String, host: String): Map<Risk, String> = buildMap {
         fun add(kind: Risk, why: String) { put(kind, why) }
-        val path = text.substringAfter(host, "").lowercase()
-        if (path.substringBefore('?').endsWith(".apk")) add(Risk.APP_FILE, "It downloads an app file (.apk). Installing apps from SMS links can let fraudsters read your OTPs.")
-        val authority = text.substringAfter("://", text).substringBefore('/').substringBefore('?').substringBefore('#')
+        val authority = authorityOf(text)
+        val path = text.substringAfter("://", text).drop(authority.length)
+        val decoded = runCatching { java.net.URLDecoder.decode(path, "UTF-8") }.getOrDefault(path).lowercase()
+        if (appFile.containsMatchIn(decoded)) add(Risk.APP_FILE, "It downloads an app file (.apk). Installing apps from SMS links can let fraudsters read your OTPs.")
         if ('@' in authority) add(Risk.HIDDEN_HOST, "The real website is $host. The part before the @ is only there to fool you.")
+        else if ('\\' in text || '%' in host) add(Risk.HIDDEN_HOST, "It's written in an odd way to disguise the real website, which is $host.")
         if (host.any { it.code > 127 } || host.split('.').any { it.startsWith("xn--") })
             add(Risk.LOOKALIKE, "The website name uses look-alike letters from another alphabet, a trick to copy real websites.")
         if (ipHost.matches(host)) add(Risk.NUMBER_ADDRESS, "It's a bare number address, not a real website name.")
@@ -101,8 +110,10 @@ object ScamCheck {
         if (chatLinks.any { isOrUnder(host, it) }) add(Risk.CHAT_LINK, "It opens a Telegram or WhatsApp chat with a stranger.")
         if (host.substringAfterLast('.') in oddTlds) add(Risk.ODD_ENDING, "The website ending (.${host.substringAfterLast('.')}) is popular with scam sites.")
         val flat = host.replace("-", "").replace(".", "")
-        for ((brand, official) in brands) {
-            if (brand in flat && official.none { isOrUnder(host, it) }) {
+        // A brand's own site may name another one: fastag.hdfcbank.com is genuine.
+        val genuine = restrictedEndings.any { host.endsWith(".$it") } || brands.values.any { sites -> sites.any { isOrUnder(host, it) } }
+        if (!genuine) for (brand in brands.keys) {
+            if (brand in flat) {
                 add(Risk.FAKE_BRAND, "It mentions ${brand.uppercase()} but isn't ${brand.uppercase()}'s real website.")
                 break
             }
@@ -132,7 +143,7 @@ object ScamCheck {
 
     /** Asks you for an OTP, PIN, CVV or password (but not "never share your OTP"). */
     private val asksSecret = Regex(
-        "(?i)\\b(share|send|tell|forward|give|reply with|provide|read out)\\s+(me |us |the |your |that |this |back |received )*" +
+        "(?i)\\b(share|send|tell|forward|give|reply with|provide|read out)\\s+(me |us |the |your |that |this |back |received ){0,6}" +
             "(otp|one.?time password|verification code|security code|pin|upi pin|mpin|cvv|password)\\b"
     )
     private val negation = Regex("(?i)(never|not|don'?t|n't|no one|nobody|anyone)\\W[^.!?]{0,20}$")
@@ -186,7 +197,8 @@ object ScamCheck {
     }
 
     /** Checks one incoming message. Null when nothing looks wrong. */
-    fun check(address: String, body: String, incoming: Boolean = true): Result? {
+    fun check(address: String, text: String, incoming: Boolean = true): Result? {
+        val body = text.take(OtpExtractor.MAX_CHECKED)
         if (!incoming || body.isBlank()) return null
         val kind = senderKind(address)
         val fromPerson = kind == SenderKind.PHONE || kind == SenderKind.FOREIGN_PHONE

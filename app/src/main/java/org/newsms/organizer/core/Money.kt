@@ -61,7 +61,7 @@ object MoneyParser {
     )
 
     private val ackRe = Regex(
-        """thank(?:s| you) for (?:making |your |the )*payment|""" +
+        """thank(?:s| you) for (?:making |your |the ){0,4}payment|""" +
             """payment (?:of\s*(?:rs\.?|inr|₹)?\s*[0-9][0-9,.]*\s*)?(?:has been |is |was )?(?:received|credited|successful|processed)\b.{0,40}?\b(?:towards|against|for|on your|to your)\b|""" +
             """received (?:your |a )?payment (?:of\s*(?:rs\.?|inr|₹)?\s*[0-9][0-9,.]*\s*)?(?:towards|against|for)\b""", I
     )
@@ -117,7 +117,7 @@ object MoneyParser {
     fun parse(address: String, body: String, date: Long, zone: ZoneId = ZoneId.systemDefault()): MoneyInfo? {
         if (Address.isPhoneNumber(address)) return null // people, not banks
         if (OtpExtractor.extract(body) != null) return null // an OTP for a payment is not the payment
-        val t = body.replace('\n', ' ').replace('\r', ' ')
+        val t = body.take(OtpExtractor.MAX_CHECKED).replace('\n', ' ').replace('\r', ' ')
         val amounts = findAmounts(t)
         val (account, acctPos) = findAccount(t)
         val channel = channelOf(t, acctPos)

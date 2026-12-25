@@ -48,8 +48,10 @@ class BackupKey(context: Context) {
         }
     }
 
-    /** The backup key, or null if no password is set. */
-    fun key(): ByteArray? {
+    /** The backup key, or null if no password is set or the phone has lost its secure key (it can happen after a system update). */
+    fun key(): ByteArray? = runCatching { unwrap() }.getOrNull()
+
+    private fun unwrap(): ByteArray? {
         val wrapped = sp.getString("wrapped", null) ?: return null
         val iv = sp.getString("iv", null) ?: return null
         val c = Cipher.getInstance("AES/GCM/NoPadding")

@@ -52,12 +52,15 @@ object Backup {
             val store = Graph.store
             val total = store.smsCount()
             var n = 0
-            val raw = context.contentResolver.openOutputStream(uri, "wt")
-                ?: error("Could not open the file for writing")
-            val stream: OutputStream = if (isProtected) {
-                val key = Graph.backupKey.key() ?: error("Backup password is missing; set it again in Settings")
-                val params = Graph.backupKey.params()!!
-                try { GZIPOutputStream(BackupCrypto.encrypt(raw, key, params), 64 * 1024) } finally { key.fill(0) }
+            // Get the key before opening the file, which empties it.
+            val key = if (isProtected) Graph.backupKey.key() ?: error("Backup password is missing; set it again in Settings") else null
+            val raw = try {
+                openForWriting(context, uri) ?: error("Could not open the file for writing")
+            } catch (e: Exception) { key?.fill(0); throw e }
+            val stream: OutputStream = if (key != null) {
+                try { GZIPOutputStream(BackupCrypto.encrypt(raw, key, Graph.backupKey.params()!!), 64 * 1024) }
+                catch (e: Exception) { runCatching { raw.close() }; throw e }
+                finally { key.fill(0) }
             } else raw
             BufferedWriter(OutputStreamWriter(stream, Charsets.UTF_8), 64 * 1024).use { out ->
                 SmsXml.writeHeader(out, total, System.currentTimeMillis())
@@ -75,6 +78,13 @@ object Backup {
             n
         }
 
+    /** Some storage apps don't know "wt" (write and empty first). */
+    private fun openForWriting(context: Context, uri: Uri): OutputStream? = try {
+        context.contentResolver.openOutputStream(uri, "wt")
+    } catch (e: Exception) {
+        context.contentResolver.openOutputStream(uri, "w")
+    }
+
     /** True if [uri] is a protected backup that this phone's saved key can't open, so the password must be typed. */
     suspend fun needsPassword(context: Context, uri: Uri): Boolean = withContext(Dispatchers.IO) {
         val input = context.contentResolver.openInputStream(uri) ?: error("Could not open the file")
@@ -85,7 +95,8 @@ object Backup {
         }
         val header = context.contentResolver.openInputStream(uri)!!.use { BackupCrypto.readHeader(it) }
         val saved = Graph.backupKey.params()
-        !(saved != null && saved.salt.contentEquals(header.params.salt) && saved.iterations == header.params.iterations)
+        val opens = saved != null && saved.salt.contentEquals(header.params.salt) && saved.iterations == header.params.iterations
+        !(opens && Graph.backupKey.key()?.also { it.fill(0) } != null)
     }
 
     /**

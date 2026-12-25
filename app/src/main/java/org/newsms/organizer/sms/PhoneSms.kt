@@ -46,8 +46,10 @@ object PhoneSms {
                 Telephony.Sms.CONTENT_URI, projection,
                 NEWER, arrayOf(afterId.toString(), since.toString()), "${Telephony.Sms._ID} ASC"
             )
-        } catch (e: IllegalArgumentException) {
-            // Some phones lack the sub_id column.
+        } catch (e: SecurityException) {
+            throw e
+        } catch (e: RuntimeException) {
+            // Some phones lack the sub_id column, and don't all report it the same way.
             context.contentResolver.query(
                 Telephony.Sms.CONTENT_URI, projection.copyOf(projection.size - 1).requireNoNulls(),
                 NEWER, arrayOf(afterId.toString(), since.toString()), "${Telephony.Sms._ID} ASC"
@@ -102,10 +104,16 @@ object PhoneSms {
                 put(Telephony.Sms.DATE_SENT, dateSent)
                 put(Telephony.Sms.READ, 0)
                 put(Telephony.Sms.SEEN, 0)
-                if (subId >= 0) put(Telephony.Sms.SUBSCRIPTION_ID, subId)
             }
-            context.contentResolver.insert(Telephony.Sms.Inbox.CONTENT_URI, values)?.let { ContentUris.parseId(it) }
+            insert(context, Telephony.Sms.Inbox.CONTENT_URI, values, subId)
         }.getOrNull()
+
+    /** Saving the message matters more than remembering its SIM, which some phones refuse to store. */
+    private fun insert(context: Context, uri: android.net.Uri, values: ContentValues, subId: Int): Long? {
+        fun save(v: ContentValues) = runCatching { context.contentResolver.insert(uri, v)?.let { ContentUris.parseId(it) } }.getOrNull()
+        val withSim = if (subId >= 0) save(ContentValues(values).apply { put(Telephony.Sms.SUBSCRIPTION_ID, subId) }) else null
+        return withSim ?: save(values)
+    }
 
     /** Writes an outgoing SMS into the phone's database (default SMS app only). */
     fun insertOutbox(context: Context, address: String, body: String, date: Long, subId: Int): Long? =
@@ -116,29 +124,31 @@ object PhoneSms {
                 put(Telephony.Sms.DATE, date)
                 put(Telephony.Sms.READ, 1)
                 put(Telephony.Sms.SEEN, 1)
-                if (subId >= 0) put(Telephony.Sms.SUBSCRIPTION_ID, subId)
             }
-            context.contentResolver.insert(Telephony.Sms.Outbox.CONTENT_URI, values)?.let { ContentUris.parseId(it) }
+            insert(context, Telephony.Sms.Outbox.CONTENT_URI, values, subId)
         }.getOrNull()
 
-    fun setType(context: Context, systemId: Long, type: Int) {
+    /** With a [date], only the message that also has that date is changed: Android can reuse the id of a deleted one. */
+    fun setType(context: Context, systemId: Long, type: Int, date: Long? = null) {
         runCatching {
             context.contentResolver.update(
                 ContentUris.withAppendedId(Telephony.Sms.CONTENT_URI, systemId),
-                ContentValues().apply { put(Telephony.Sms.TYPE, type) }, null, null
+                ContentValues().apply { put(Telephony.Sms.TYPE, type) },
+                date?.let { "${Telephony.Sms.DATE} = $it" }, null
             )
         }
     }
 
-    /** Of [systemIds], the ones still unread in the phone's database. Read-only. */
-    fun stillUnread(context: Context, systemIds: List<Long>): Set<Long> {
-        val out = HashSet<Long>()
-        for (chunk in systemIds.chunked(300)) {
+    /** Of [refs], the ones the phone's database says have been read. Read-only. */
+    fun nowRead(context: Context, refs: List<PhoneRef>): List<PhoneRef> {
+        val asked = refs.toHashSet()
+        val out = ArrayList<PhoneRef>()
+        for (chunk in refs.chunked(300)) {
             runCatching {
                 context.contentResolver.query(
-                    Telephony.Sms.CONTENT_URI, arrayOf(Telephony.Sms._ID),
-                    "${Telephony.Sms._ID} IN (${chunk.joinToString(",")}) AND ${Telephony.Sms.READ} = 0", null, null
-                )?.use { c -> while (c.moveToNext()) out += c.getLong(0) }
+                    Telephony.Sms.CONTENT_URI, arrayOf(Telephony.Sms._ID, Telephony.Sms.DATE),
+                    "${Telephony.Sms._ID} IN (${chunk.joinToString(",") { it.systemId.toString() }}) AND ${Telephony.Sms.READ} = 1", null, null
+                )?.use { c -> while (c.moveToNext()) PhoneRef(c.getLong(0), c.getLong(1)).let { if (it in asked) out += it } }
             }
         }
         return out

@@ -39,7 +39,10 @@ object MmsPdu {
         val messageId: String? = null,
         val contentType: String? = null,
         val retrieveStatus: Int? = null,
-    )
+    ) {
+        /** X-Mms-Retrieve-Status: 0xC0 and up are errors, so there is no message inside. */
+        val isError: Boolean get() = retrieveStatus != null && retrieveStatus >= 0xC0
+    }
 
     class Part(
         val contentType: String,

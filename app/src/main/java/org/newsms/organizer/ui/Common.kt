@@ -49,6 +49,11 @@ fun <T> rememberQuery(vararg keys: Any?, initial: T, query: () -> T): State<T> {
     }
 }
 
+/** Colours for text on normal backgrounds that stay readable in both light and dark mode. */
+@Composable fun cautionColor(): Color = if (isSystemInDarkTheme()) Color(0xFFFFCC66) else Color(0xFF8A6100)
+@Composable fun riskColor(): Color = if (isSystemInDarkTheme()) Color(0xFFFF8A80) else Color(0xFFC62828)
+@Composable fun creditColor(): Color = if (isSystemInDarkTheme()) Color(0xFF81C784) else Color(0xFF2E7D32)
+
 fun categoryColor(category: Category): Color = when (category) {
     Category.PERSONAL -> Color(0xFF1E88E5)
     Category.TRANSACTIONS -> Color(0xFF2E7D32)

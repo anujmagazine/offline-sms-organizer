@@ -216,7 +216,7 @@ private fun SectionTitle(text: String) {
 @Composable
 fun BillRow(bill: MoneyBill, today: Long, onOpen: () -> Unit, onPaid: () -> Unit) {
     val context = LocalContext.current
-    val from = remember(bill.address) { ContactNames.display(context, bill.address) }
+    val from = contactName(bill.address)
     val urgent = bill.dueEpochDay - today <= 1
     Card(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp).clickable(onClick = onOpen)) {
         Row(Modifier.padding(start = 16.dp, end = 8.dp, top = 12.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -250,7 +250,7 @@ private fun txnTitle(txn: MoneyTxn): String =
 @Composable
 private fun TxnRow(txn: MoneyTxn, onClick: () -> Unit) {
     val context = LocalContext.current
-    val from = remember(txn.address) { ContactNames.display(context, txn.address) }
+    val from = contactName(txn.address)
     val credit = txn.kind == MoneyKind.CREDIT
     Row(
         Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 16.dp, vertical = 10.dp),
@@ -267,7 +267,7 @@ private fun TxnRow(txn: MoneyTxn, onClick: () -> Unit) {
         Spacer(Modifier.width(12.dp))
         Text(
             (if (credit) "+" else "−") + MoneyMath.format(txn.amountPaise),
-            color = if (credit) androidx.compose.ui.graphics.Color(0xFF2E7D32) else MaterialTheme.colorScheme.onSurface,
+            color = if (credit) creditColor() else MaterialTheme.colorScheme.onSurface,
             fontWeight = FontWeight.SemiBold,
         )
     }

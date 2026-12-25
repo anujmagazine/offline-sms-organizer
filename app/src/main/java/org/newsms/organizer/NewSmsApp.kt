@@ -37,6 +37,13 @@ class NewSmsApp : Application() {
             runCatching { EventReminders.update(this@NewSmsApp) }
             runCatching { Graph.archiveOldOtps() }
             runCatching { org.newsms.organizer.sms.MmsDownloader.retryAll(this@NewSmsApp) }
+            runCatching { org.newsms.organizer.sms.SmsActions.failStuckSending(this@NewSmsApp) }
+            // Copies of attachments made to show them in another app shouldn't stay around.
+            runCatching {
+                val yesterday = System.currentTimeMillis() - 86_400_000L
+                java.io.File(cacheDir, "shared").listFiles()?.filter { it.lastModified() < yesterday }?.forEach { it.delete() }
+                org.newsms.organizer.sms.MmsDownloader.cleanUp(this@NewSmsApp, yesterday)
+            }
         }
         // Pick up messages written to the phone's SMS database by other apps while we're running.
         val observer = object : ContentObserver(Handler(Looper.getMainLooper())) {
@@ -46,8 +53,9 @@ class NewSmsApp : Application() {
                 if (Graph.inForeground || !org.newsms.organizer.sms.DefaultSms.isDefault(this@NewSmsApp)) Graph.requestSync()
             }
         }
-        contentResolver.registerContentObserver(Telephony.Sms.CONTENT_URI, true, observer)
-        contentResolver.registerContentObserver(Telephony.Mms.CONTENT_URI, true, observer)
+        // Not every phone allows this. Without it, new messages are still picked up as they arrive and when the app opens.
+        for (uri in listOf(Telephony.Sms.CONTENT_URI, Telephony.Mms.CONTENT_URI))
+            runCatching { contentResolver.registerContentObserver(uri, true, observer) }
     }
 }
 

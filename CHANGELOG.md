@@ -2,6 +2,49 @@
 
 Every version, with the bugs that were fixed. All dates are in December 2026.
 
+## 0.11.2 (25 December)
+
+Third full review, looking for problems on phones other than the author's.
+
+**Fixed: security**
+- A link such as `https://evil-site.com\@sbi.co.in` was checked as sbi.co.in, but browsers open evil-site.com.
+- Links could dodge the checks with a dot after the website name, or a number address written in an unusual way. Some links
+  to app files (APK) weren't spotted either.
+- An app file attached to a picture message could be disguised with another name or type. The app now looks inside the file.
+- A foreign number ending in the same 10 digits as one of your contacts could show that contact's name.
+- A sender name containing a comma was treated as a group chat, which skipped the spam check.
+- Very long text in a picture message or backup file could freeze or crash the app.
+- One odd message could stop later ones from being copied.
+- With the app lock on, messages could still be seen in the Recents preview (Android 13 and newer).
+- Broken data sent by another app could crash the app.
+- The app now accepts only web addresses for picture message downloads.
+- Deleting a picture message from the phone now checks its date as well as its ID, as for SMS.
+- Copies of opened attachments are now cleared from the app's temporary storage after a day.
+
+**Fixed: messages**
+- Opening a second `sms:` link kept the first one's number and text, so a message could go to the wrong person.
+- Tapping **Send** twice in New message could send twice.
+- A message being sent when the phone restarted showed "Sending…" forever. It now shows as not sent, so you can retry.
+- OTPs like "123-456", and codes followed by a comma or colon, weren't recognised.
+- In Preview mode, messages read in your other SMS app stayed unread here.
+- In Preview mode, a slow phone could miss a new message until later.
+- A failed reply from a notification left it stuck on "sending", and marked the conversation read.
+- Picture messages from hidden senders weren't shown, and failed downloads were retried too quickly.
+- Numbers pasted with invisible characters were refused.
+- If Android replaces a damaged database, all messages on the phone are copied again.
+- Some genuine bank and company websites were called fake.
+
+**Fixed: other phones and screens**
+- Crash when a phone doesn't have a settings screen, contacts app or Files app that the app tries to open.
+- Crash in Upcoming when one SMS had two flights, or one PNR had two trains.
+- **Make default** and **Allow notifications** did nothing if Android no longer showed its question.
+- Some phones refuse to store or list which SIM a message used. Messages are now saved and read anyway.
+- With large text or a small screen, Send could be out of reach, and some text and buttons were cut off.
+- Warnings and links were hard to read in dark mode.
+- Going back to the message list lost your place.
+- A backup that failed because the phone lost its secure key could leave an empty file.
+- Settings now has battery advice for Xiaomi, OPPO, realme, OnePlus, vivo, Huawei and HONOR phones, not just Samsung.
+
 ## 0.11.1 (24 December)
 Less work in the background, to save battery:
 - As the default SMS app, saving a new message made the app read the last day's messages again. It no longer does.

@@ -11,7 +11,13 @@ import androidx.biometric.BiometricManager.Authenticators.BIOMETRIC_WEAK
 import androidx.biometric.BiometricManager.Authenticators.DEVICE_CREDENTIAL
 import androidx.biometric.BiometricPrompt
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.displayCutout
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -27,6 +33,8 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -51,13 +59,25 @@ sealed class Screen {
 }
 
 class NavModel : ViewModel() {
-    val stack = mutableStateListOf<Screen>()
-    val current: Screen get() = stack.lastOrNull() ?: Screen.Home
+    /** One opened screen. The id keeps each one's own state apart, even two of the same kind. */
+    data class Entry(val id: Long, val screen: Screen)
 
-    fun push(s: Screen) { stack.add(s) }
+    val stack = mutableStateListOf<Entry>()
+    val current: Entry get() = stack.lastOrNull() ?: Entry(HOME_ID, Screen.Home)
+
+    /** The last list shown in each Home tab, so coming back lands on the same place. */
+    val lists = HashMap<org.newsms.organizer.core.Category?, List<org.newsms.organizer.data.Conversation>>()
+
+    // Never repeats, also not after Android restarts the app, so old text can't turn up in a new message.
+    private var nextId = System.nanoTime()
+    private fun entry(s: Screen) = Entry(if (s == Screen.Home) HOME_ID else nextId++, s)
+
+    fun push(s: Screen) { stack.add(entry(s)) }
     fun pop() { if (stack.size > 1) stack.removeAt(stack.lastIndex) }
-    fun replace(s: Screen) { if (stack.isNotEmpty()) stack.removeAt(stack.lastIndex); stack.add(s) }
-    fun reset(s: Screen) { stack.clear(); stack.add(s) }
+    fun replace(s: Screen) { if (stack.isNotEmpty()) stack.removeAt(stack.lastIndex); stack.add(entry(s)) }
+    fun reset(s: Screen) { stack.clear(); stack.add(entry(s)) }
+
+    private companion object { const val HOME_ID = 0L }
 }
 
 class MainActivity : FragmentActivity() {
@@ -73,11 +93,18 @@ class MainActivity : FragmentActivity() {
         // in the background (savedInstanceState is then non-null but nobody has unlocked yet).
         lockIfAway()
         locked = Graph.prefs.appLock && !unlockedInThisProcess
-        if (savedInstanceState == null) handleIntent(intent)
+        // Reopening from Recents repeats the old intent; don't start the same message again.
+        val fromRecents = intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0
+        if (savedInstanceState == null && !fromRecents) handleIntent(intent)
         setContent {
             AppTheme {
                 Surface(color = MaterialTheme.colorScheme.background) {
-                    if (locked) LockScreen { authenticate() } else AppRoot(nav)
+                    // Outside the lock, so a half-written message is still there after unlocking.
+                    val saved = rememberSaveableStateHolder()
+                    // Sideways, keep clear of the camera cutout.
+                    Box(Modifier.windowInsetsPadding(WindowInsets.displayCutout.only(WindowInsetsSides.Horizontal))) {
+                        if (locked) LockScreen { authenticate() } else saved.SaveableStateProvider("app") { AppRoot(nav) }
+                    }
                 }
             }
         }
@@ -106,6 +133,7 @@ class MainActivity : FragmentActivity() {
     override fun onResume() {
         super.onResume()
         ScreenGuard.apply(this)
+        org.newsms.organizer.sms.ContactNames.clear()
         Graph.resumeTick.value++
         Graph.requestSync()
     }
@@ -116,7 +144,12 @@ class MainActivity : FragmentActivity() {
         backgroundedAt = SystemClock.elapsedRealtime()
     }
 
+    /** Any app can start this screen, so odd or broken contents must not crash it. */
     private fun handleIntent(intent: Intent?) {
+        runCatching { openFrom(intent) }
+    }
+
+    private fun openFrom(intent: Intent?) {
         if (intent == null || !Graph.prefs.onboardingDone) return
         if (intent.getBooleanExtra(EXTRA_OPEN_MONEY, false)) {
             nav.reset(Screen.Home)
@@ -141,7 +174,7 @@ class MainActivity : FragmentActivity() {
                 // Links like "sms:12345?body=START" carry the text in the link itself.
                 val linkBody = if (address.isNotEmpty()) intent.data?.encodedSchemeSpecificPart?.substringAfter('?', "")
                     ?.split('&')?.firstOrNull { it.startsWith("body=", true) }?.substringAfter('=')?.let { android.net.Uri.decode(it) } else null
-                val body = intent.getStringExtra("sms_body") ?: intent.getStringExtra(Intent.EXTRA_TEXT) ?: linkBody.orEmpty()
+                val body = intent.getStringExtra("sms_body") ?: intent.getCharSequenceExtra(Intent.EXTRA_TEXT)?.toString() ?: linkBody.orEmpty()
                 if (address.isNotEmpty() || body.isNotEmpty()) nav.push(Screen.NewMessage(address, body))
             }
         }
@@ -187,7 +220,21 @@ class MainActivity : FragmentActivity() {
 @Composable
 fun AppRoot(nav: NavModel) {
     BackHandler(enabled = nav.stack.size > 1) { nav.pop() }
-    when (val s = nav.current) {
+    val saved = rememberSaveableStateHolder()
+    val open = nav.stack.map { it.id }
+    val known = remember { HashSet<Long>() }
+    LaunchedEffect(open) {
+        (known - open.toSet()).forEach { saved.removeState(it) } // closed screens start fresh next time
+        known.clear()
+        known.addAll(open)
+    }
+    val entry = nav.current
+    saved.SaveableStateProvider(entry.id) { ShowScreen(nav, entry.screen) }
+}
+
+@Composable
+private fun ShowScreen(nav: NavModel, screen: Screen) {
+    when (val s = screen) {
         Screen.Onboarding -> OnboardingScreen(onDone = { nav.reset(Screen.Home) })
         Screen.Home -> HomeScreen(nav)
         is Screen.Thread -> ThreadScreen(nav, s.threadKey)
@@ -225,6 +272,8 @@ object ScreenGuard {
     fun apply(activity: android.app.Activity) {
         val flag = android.view.WindowManager.LayoutParams.FLAG_SECURE
         if (Graph.prefs.screenProtect) activity.window.addFlags(flag) else activity.window.clearFlags(flag)
+        // With the app lock on, messages shouldn't be readable in the Recents preview either (Android 13 and newer).
+        if (android.os.Build.VERSION.SDK_INT >= 33) activity.setRecentsScreenshotEnabled(!Graph.prefs.appLock)
     }
 
     fun apply(context: android.content.Context) {

@@ -1,5 +1,6 @@
 package org.newsms.organizer.data
 
+import org.newsms.organizer.core.Address
 import org.newsms.organizer.core.Category
 
 /** Android's SMS "type" values (Telephony.TextBasedSmsColumns.TYPE). */
@@ -47,7 +48,10 @@ data class Msg(
 }
 
 object Attachments {
-    fun isGroupAddress(address: String) = address.contains(',')
+    /** Several people. Every part must be a number or email: a sender name with a comma in it must not pass as a group. */
+    fun isGroupAddress(address: String): Boolean =
+        ',' in address && address.split(',').map { it.trim() }.filter { it.isNotEmpty() }
+            .let { parts -> parts.size > 1 && parts.all { Address.canReply(it) || '@' in it } }
 
     fun label(types: String?): String? {
         val list = types?.split(',')?.map { it.trim().lowercase() }?.filter { it.isNotEmpty() }.orEmpty()

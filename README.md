@@ -41,14 +41,14 @@ done, and what hasn't.
   took **about 94% less processor time than Google Messages** ([how we measured](#battery-use)). To see it on your phone, open
   its **Settings › Battery** and look at the usage by app.
 
-**What has been done** (as of version 0.11.1, 24 December 2026)
+**What has been done** (as of version 0.11.2, 25 December 2026)
 
 | | |
 |---|---|
-| **Time in development and testing** | 17 days, from the first working version on 8 December to 24 December 2026, over 17 versions |
-| **Automated tests** | 138, run on every change. They include 20,000 deliberately damaged picture messages and oversized messages built to crash the app |
-| **Bugs found and fixed** | More than 25, each listed in the [changelog](CHANGELOG.md) |
-| **Security reviews** | Two reviews of the source code (0.8.1 and 0.9.2). The problems they found are fixed and listed in the changelog |
+| **Time in development and testing** | 18 days, from the first working version on 8 December to 25 December 2026, over 18 versions |
+| **Automated tests** | 157, run on every change. They include 20,000 deliberately damaged picture messages and oversized messages built to crash the app |
+| **Bugs found and fixed** | More than 60, listed in the [changelog](CHANGELOG.md) |
+| **Security reviews** | Three reviews of the source code (0.8.1, 0.9.2 and 0.11.2). The problems they found are fixed and listed in the changelog |
 | **Tried on** | An Android 14 emulator, and the author's own Samsung phone, where it's the default SMS app |
 
 **What you should know before relying on it**
@@ -57,7 +57,7 @@ done, and what hasn't.
 - **It was written with the help of an AI assistant (Claude)**, which also did the code reviews. No independent
   security professional has audited it. If you are one, [please look](SECURITY.md).
 - Not yet confirmed on real phones: picture messages from Indian carriers, two real SIMs, and phones that aren't
-  Samsung. The [user guide](USER-GUIDE.md#8-what-works-and-what-doesnt-version-0111) lists exactly what was tested and how.
+  Samsung. The [user guide](USER-GUIDE.md#8-what-works-and-what-doesnt-version-0112) lists exactly what was tested and how.
 
 ## Install it, step by step
 
@@ -81,7 +81,7 @@ block, and it's how the author installs it too. If you'd rather not use a comput
 ### Step 2. Download two things on the computer
 
 1. **The app:** open the [latest release](https://github.com/anujmagazine/offline-sms-organizer/releases/latest) and, under
-   **Assets**, download **`OfflineSmsOrganizer-0.11.1.apk`** (or the newest version shown). Only download it from this
+   **Assets**, download **`OfflineSmsOrganizer-0.11.2.apk`** (or the newest version shown). Only download it from this
    GitHub page.
 2. **Google's USB tool (adb):** open
    [SDK Platform-Tools](https://developer.android.com/tools/releases/platform-tools), and download the one for
@@ -121,7 +121,7 @@ block, and it's how the author installs it too. If you'd rather not use a comput
 
    | Windows | Mac and Linux |
    |---|---|
-   | `adb install -r OfflineSmsOrganizer-0.11.1.apk` | `./adb install -r OfflineSmsOrganizer-0.11.1.apk` |
+   | `adb install -r OfflineSmsOrganizer-0.11.2.apk` | `./adb install -r OfflineSmsOrganizer-0.11.2.apk` |
 
    It's done when you see **`Success`**. If the phone shows a message about the app during the install, choose to install it.
 
@@ -200,8 +200,8 @@ through extra steps. Google says installing over USB with adb, as above, will ke
 
 ### Check that your download is genuine (optional)
 
-Each release lists the SHA-256 checksum of its APK. To compare, run `certutil -hashfile OfflineSmsOrganizer-0.11.1.apk SHA256`
-on Windows, or `shasum -a 256 OfflineSmsOrganizer-0.11.1.apk` on Mac and Linux. Official releases are always signed with the
+Each release lists the SHA-256 checksum of its APK. To compare, run `certutil -hashfile OfflineSmsOrganizer-0.11.2.apk SHA256`
+on Windows, or `shasum -a 256 OfflineSmsOrganizer-0.11.2.apk` on Mac and Linux. Official releases are always signed with the
 certificate whose SHA-256 fingerprint is:
 
 ```
@@ -421,6 +421,13 @@ categories, OTPs, search, your sender choices, and messages imported from backup
 - **Backups** don't yet include your app choices (moved or blocked senders, bills marked paid, changes to Upcoming).
 - **Upcoming reads only what the SMS says.** It can miss a message or get one wrong, and it can't know about live delays.
   It has been tested with made-up messages, not yet with many real ones. Always check your ticket.
+- **Tested on few phones.** Only on a Samsung phone and an Android 14 emulator so far. Xiaomi, OPPO, realme, OnePlus, vivo,
+  Huawei and HONOR phones may stop apps in the background, which delays messages; Settings shows what to change. If
+  something doesn't work on yours, please [report it](CONTRIBUTING.md).
+- **In Preview mode some OTPs can arrive late.** Newer Android versions can hold back some OTP messages for up to 3 hours
+  from apps that aren't the default SMS app. As the default app, you get them straight away.
+- **Built for India.** Scam warnings, bills and spending follow Indian senders and wording. Two numbers with the same last
+  10 digits (for example one from another country) share a conversation.
 - **RCS** (Google's chat features) isn't available to third-party apps, so only SMS and MMS are supported.
 - **The hidden yearly summary** counts only messages still in the app, so deleted ones are missing.
 - **Spending totals are approximate.** They depend on your bank sending an SMS in a format the app recognises.

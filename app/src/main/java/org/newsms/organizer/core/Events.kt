@@ -372,7 +372,7 @@ object EventMath {
                 val t = targets.singleOrNull()
                 if (t == null) {
                     targets.forEach { (n, e) -> out[n] = e.copy(check = true) }
-                    if (targets.isEmpty() && i.day != null && (i.ref != null || i.kind == EventKind.APPOINTMENT)) out += create(m).copy(check = i.minute == null)
+                    if (targets.isEmpty() && i.day != null && (i.ref != null || i.kind == EventKind.APPOINTMENT)) out += create(m, out).copy(check = i.minute == null)
                     return
                 }
                 val e = t.value
@@ -407,14 +407,16 @@ object EventMath {
                         updated = if (moved || newTime) m.date else e.updated,
                         check = e.check && !(i.day != null && i.minute != null),
                     )
-                } else if (i.day != null) out += create(m)
+                } else if (i.day != null) out += create(m, out)
             }
         }
     }
 
-    private fun create(m: EventMsg): UpcomingEvent {
+    private fun create(m: EventMsg, others: List<UpcomingEvent>): UpcomingEvent {
         val i = m.info
-        val key = if (i.ref != null) "${i.kind.code}:${i.ref}:${if (i.kind == EventKind.FLIGHT) i.number ?: i.day else ""}" else "${i.kind.code}:m${m.messageId}"
+        val base = if (i.ref != null) "${i.kind.code}:${i.ref}:${if (i.kind == EventKind.FLIGHT) i.number ?: i.day else ""}" else "${i.kind.code}:m${m.messageId}"
+        // Two flights in one SMS, or two trains on one PNR, are separate entries: a repeated key would crash the list.
+        val key = generateSequence(1) { it + 1 }.map { if (it == 1) base else "$base#$it" }.first { k -> others.none { it.key == k } }
         return UpcomingEvent(key, i.kind, m.threadKey, m.address, m.date, m.date, i.ref, i.number, i.day!!, i.minute, i.route, i.seats, i.place)
     }
 

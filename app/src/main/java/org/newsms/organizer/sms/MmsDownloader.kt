@@ -46,6 +46,8 @@ object MmsDownloader {
         }
         if (headers.messageType != MmsPdu.TYPE_NOTIFICATION_IND) return // delivery reports etc.: ignored for now
         val location = headers.contentLocation ?: return
+        // Carriers only ever use web addresses. Never hand the phone's MMS service anything else.
+        if (!location.startsWith("http://", true) && !location.startsWith("https://", true)) return
         val store = Graph.store
         val existing = store.pendingMms(location)
         if (existing?.state == MmsPending.DONE || existing?.state == MmsPending.DOWNLOADING) return // carrier re-sent the notice
@@ -74,7 +76,7 @@ object MmsDownloader {
         } catch (e: Exception) {
             Log.w(TAG, "Could not start MMS download: ${e.javaClass.simpleName}")
             store.updatePendingMms(p.location, p.attempts + 1, MmsPending.FAILED)
-            if (p.attempts + 1 >= 5) Notifier.showMmsFailed(context, p.sender)
+            if (p.attempts + 1 >= 5) Notifier.showMmsFailed(context, p.sender) else MmsRetry.schedule(context, p.attempts + 1)
         }
     }
 
@@ -94,7 +96,8 @@ object MmsDownloader {
                 Log.w(TAG, "Downloaded MMS unreadable (${file.length()} bytes)")
                 return fail(context, p)
             }
-            if (pdu.headers.messageType != MmsPdu.TYPE_RETRIEVE_CONF) return fail(context, p)
+            // The carrier can answer with an error (expired, or try later) instead of the message.
+            if (pdu.headers.messageType != MmsPdu.TYPE_RETRIEVE_CONF || pdu.headers.isError) return fail(context, p)
             val mmsId = PhoneMms.saveRetrieved(context, pdu, location, p.txId, p.subId)
             if (mmsId == null) {
                 Log.w(TAG, "Could not save MMS to the phone's storage")
@@ -115,7 +118,7 @@ object MmsDownloader {
         val attempts = Graph.store.pendingMms(p.location)?.attempts ?: (p.attempts + 1)
         Graph.store.updatePendingMms(p.location, attempts, MmsPending.FAILED)
         if (attempts >= 5) Notifier.showMmsFailed(context, p.sender)
-        else MmsRetry.schedule(context)
+        else MmsRetry.schedule(context, attempts)
     }
 
     /** Tries failed or stuck downloads again (at most 5 tries per message, within 7 days). */
@@ -139,6 +142,11 @@ object MmsDownloader {
 
     internal fun onAckSent(context: Context, fileName: String?) {
         fileName?.let { File(dir(context), it).delete() }
+    }
+
+    /** Removes leftovers of downloads that never finished. */
+    fun cleanUp(context: Context, before: Long) {
+        dir(context).listFiles()?.filter { it.lastModified() < before }?.forEach { it.delete() }
     }
 
     private fun dir(context: Context) = File(context.cacheDir, "mms").apply { mkdirs() }

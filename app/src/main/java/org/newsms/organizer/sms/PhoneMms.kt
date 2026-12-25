@@ -10,6 +10,7 @@ import android.telephony.TelephonyManager
 import org.newsms.organizer.Graph
 import org.newsms.organizer.core.Address
 import org.newsms.organizer.core.MmsPdu
+import org.newsms.organizer.data.PhoneRef
 import org.newsms.organizer.data.RawSms
 import org.newsms.organizer.data.SmsType
 
@@ -29,6 +30,7 @@ object PhoneMms {
     private const val ADDR_TO = 151
     private const val ADDR_CC = 130
     private const val ADDR_BCC = 129
+    private const val MAX_TEXT = 20_000
     private const val M_TYPE_SEND_REQ = 128
     private const val M_TYPE_RETRIEVE_CONF = 132
 
@@ -49,7 +51,9 @@ object PhoneMms {
         )
         val cursor = try {
             context.contentResolver.query(Telephony.Mms.CONTENT_URI, projection, where, arrayOf(afterId.toString()), "${Telephony.Mms._ID} ASC")
-        } catch (e: IllegalArgumentException) {
+        } catch (e: SecurityException) {
+            throw e
+        } catch (e: RuntimeException) { // no sub_id column on this phone
             context.contentResolver.query(
                 Telephony.Mms.CONTENT_URI, projection.copyOf(projection.size - 1).requireNoNulls(), where,
                 arrayOf(afterId.toString()), "${Telephony.Mms._ID} ASC"
@@ -92,7 +96,8 @@ object PhoneMms {
         val parts = parts(context, id)
         val text = parts.filter { it.isText }.mapNotNull { it.text }.joinToString("\n").trim()
         val subj = subject?.trim()?.takeIf { it.isNotEmpty() && !it.equals("NoSubject", true) && it != text }
-        val body = listOfNotNull(subj, text.ifEmpty { null }).joinToString("\n")
+        // A picture message can carry a book's worth of text, enough to freeze the list. All of it stays on the phone.
+        val body = listOfNotNull(subj, text.ifEmpty { null }).joinToString("\n").let { if (it.length > MAX_TEXT) it.take(MAX_TEXT) + "…" else it }
         val attachments = parts.filter { !it.isText && !it.isSmil }.joinToString(",") { it.contentType.lowercase() }.ifEmpty { null }
 
         val people = if (incoming) listOfNotNull(from) + recipients else recipients
@@ -100,7 +105,7 @@ object PhoneMms {
         val isGroup = recipients.size > 1 && participants.size > 1
         val address = when {
             isGroup -> participants.joinToString(", ")
-            incoming -> from ?: return null
+            incoming -> from ?: "Unknown sender" // withheld: still show the message
             else -> participants.firstOrNull() ?: recipients.firstOrNull() ?: return null
         }
         return RawSms(
@@ -188,11 +193,15 @@ object PhoneMms {
         }
     }
 
-    fun delete(context: Context, mmsIds: List<Long>) {
-        for (chunk in mmsIds.chunked(300)) runCatching {
-            context.contentResolver.delete(Telephony.Mms.CONTENT_URI, "${Telephony.Mms._ID} IN (${chunk.joinToString(",")})", null)
+    /** Like SMS, each one must match on date as well as id, so a different message is never deleted by mistake. */
+    fun delete(context: Context, refs: List<PhoneRef>) {
+        for (chunk in refs.chunked(100)) runCatching {
+            context.contentResolver.delete(Telephony.Mms.CONTENT_URI, deleteSelection(chunk), null)
         }
     }
+
+    internal fun deleteSelection(refs: List<PhoneRef>): String =
+        refs.joinToString(" OR ") { "(${Telephony.Mms._ID} = ${it.systemId} AND ${Telephony.Mms.DATE} IN (${it.date / 1000}, ${it.date}))" }
 
     /**
      * Saves a downloaded picture message into the phone's MMS storage (default SMS app only).

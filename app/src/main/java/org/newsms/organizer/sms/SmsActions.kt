@@ -70,6 +70,12 @@ object SmsActions {
         Graph.store.notifyChanged()
     }
 
+    /** After a restart, a message that was being sent never gets its result. Say it wasn't sent, instead of "Sending…" forever. */
+    fun failStuckSending(context: Context) {
+        val refs = Graph.store.failStuckSending(System.currentTimeMillis() - 60 * 60_000L)
+        if (DefaultSms.isDefault(context)) refs.forEach { PhoneSms.setType(context, it.systemId, SmsType.FAILED, it.date) }
+    }
+
     suspend fun markThreadRead(context: Context, threadKey: String) = withContext(Dispatchers.IO) {
         val mmsIds = Graph.store.unreadMmsIds(threadKey)
         val systemIds = Graph.store.markThreadRead(threadKey)
@@ -83,21 +89,21 @@ object SmsActions {
 
     /** Deletes from the app, and from the phone too when this is the default SMS app. */
     suspend fun deleteMessages(context: Context, ids: List<Long>) = withContext(Dispatchers.IO) {
-        val mmsIds = Graph.store.mmsIdsFor(ids)
+        val mmsRefs = Graph.store.mmsRefsFor(ids)
         val systemIds = Graph.store.deleteMessages(ids)
         if (DefaultSms.isDefault(context)) {
             PhoneSms.delete(context, systemIds)
-            PhoneMms.delete(context, mmsIds)
+            PhoneMms.delete(context, mmsRefs)
         }
         Graph.store.notifyChanged()
     }
 
     suspend fun deleteThread(context: Context, threadKey: String) = withContext(Dispatchers.IO) {
-        val mmsIds = Graph.store.mmsIdsForThread(threadKey)
+        val mmsRefs = Graph.store.mmsRefsForThread(threadKey)
         val systemIds = Graph.store.deleteThread(threadKey)
         if (DefaultSms.isDefault(context)) {
             PhoneSms.delete(context, systemIds)
-            PhoneMms.delete(context, mmsIds)
+            PhoneMms.delete(context, mmsRefs)
         }
         Notifier.cancel(context, threadKey)
         Graph.store.notifyChanged()
@@ -169,7 +175,11 @@ class SmsReceivedReceiver : BroadcastReceiver() {
             try {
                 // Give the default app a moment to write the message to the phone's database.
                 kotlinx.coroutines.delay(2500)
-                runCatching { Sync.fromPhone(context, full = false) }
+                val added = runCatching { Sync.fromPhone(context, full = false).result.inserted }.getOrDefault(0)
+                if (added == 0) { // a slower phone may not have saved it yet
+                    kotlinx.coroutines.delay(4000)
+                    runCatching { Sync.fromPhone(context, full = false) }
+                }
             } finally {
                 pending.finish()
             }

@@ -84,7 +84,8 @@ but your current app still sends and receives them (and notifies too). The READM
 To switch:
 1. Tap **Make default** (on the home screen or in Settings) and confirm in Android's dialog.
 2. Allow notifications, and in **Settings › Notifications & reliability** tap **Allow running in background**.
-3. Samsung only: **Settings › Battery › Background usage limits › Never sleeping apps** › add Offline SMS Organizer.
+3. On other brands (Xiaomi, OPPO, realme, OnePlus, vivo, Huawei, HONOR), the app's **Settings** shows what else to change.
+   Samsung only: **Settings › Battery › Background usage limits › Never sleeping apps** › add Offline SMS Organizer.
    This stops Samsung from delaying OTP notifications.
 4. Send yourself a test SMS from another phone and check the notification and the **Copy OTP** button.
 
@@ -209,7 +210,7 @@ README). Back both up somewhere private, such as a pen drive, and never commit, 
 
 ---
 
-## 8. What works and what doesn't (version 0.11.1)
+## 8. What works and what doesn't (version 0.11.2)
 
 **Covered by automated tests:**
 - Copying messages, skipping duplicates, keeping exact timestamps, skipping messages you deleted
@@ -279,6 +280,11 @@ apart. It never makes calls.
 - **RCS chat** (Google Messages' "chat" mode): Android gives other apps no access to it.
 - Microsoft's server features: live train/flight status, cloud spam lists, names for unknown numbers.
 - Importing backup files adds messages to this app only. It doesn't write them back into the phone's SMS storage.
+
+**Other phones (0.11.2):** on the Android 14 emulator, the update from 0.11.1 kept all messages, and `sms:` links, going back to
+the list, Preview mode, backup export, a small screen with the largest text, dark mode and a wide screen all worked without
+crashes. Other phone brands, other Android versions, phones without the usual settings screens, and the hidden Recents preview
+have not been tried on real devices. If something is wrong on your phone, please report it.
 
 **Battery (0.11.1):** background work was reviewed and measured on the emulator ([results](README.md#battery-use)). Afterwards,
 receiving in both modes, a new message right after a forced stop, and picking up a missed message on opening all still worked. **Still to

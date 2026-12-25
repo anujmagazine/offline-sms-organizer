@@ -44,14 +44,16 @@ object Sync {
             if (!Graph.canReadSms()) return@withContext ImportSummary(failure = "SMS permission not granted")
             val store = Graph.store
             val prefs = Graph.prefs
-            val after = if (full) 0L else prefs.lastSyncedSystemId
+            // If Android had to replace a damaged database, copy everything again instead of only what's new.
+            val all = full || store.isBlank()
+            val after = if (all) 0L else prefs.lastSyncedSystemId
             val localMaxBefore = store.maxId()
             // Also re-check messages dated since a day before the last sync: Android can reuse a deleted
             // message's id, so ids alone would miss a new message. Ones already copied are skipped.
             val startedAt = System.currentTimeMillis()
-            val since = if (full) Long.MAX_VALUE else (prefs.lastSyncAt.takeIf { it > 0 } ?: startedAt) - 86_400_000L
+            val since = if (all) Long.MAX_VALUE else (prefs.lastSyncAt.takeIf { it > 0 } ?: startedAt).coerceAtMost(startedAt) - 86_400_000L
             val smsTotal = PhoneSms.count(context, after, since)
-            val mmsAfter = if (full) 0L else prefs.lastSyncedMmsId
+            val mmsAfter = if (all) 0L else prefs.lastSyncedMmsId
             val total = smsTotal + PhoneMms.count(context, mmsAfter)
             val rules = store.rules()
             var read = 0
@@ -60,7 +62,7 @@ object Sync {
             progress(0, total)
             val errors = PhoneSms.read(context, after, since) { batch ->
                 // Sorting a message and checking it for scams is the costly part, so skip the ones already copied.
-                val fresh = if (full) batch else store.notCopied(batch)
+                val fresh = if (all) batch else store.notCopied(batch)
                 result += InsertResult(0, batch.size - fresh.size, 0)
                 result += store.insertAll(fresh.map { store.buildMsg(it, Source.PHONE, rules[org.newsms.organizer.core.Address.threadKey(it.address)]) })
                 read += batch.size
@@ -98,14 +100,10 @@ object Sync {
     private fun previewNotifications(context: Context, localMaxBefore: Long) {
         if (!Graph.prefs.onboardingDone || DefaultSms.isDefault(context)) return
         val store = Graph.store
-        for (threadKey in Notifier.activeThreadKeys(context)) {
-            val unread = store.unreadSystemIds(threadKey)
-            if (unread.isEmpty()) continue
-            if (PhoneSms.stillUnread(context, unread).isEmpty()) {
-                store.markThreadRead(threadKey)
-                Notifier.cancel(context, threadKey)
-                store.notifyChanged()
-            }
+        // Messages read in the default app count as read here too, or the unread numbers would only ever grow.
+        if (store.markRead(PhoneSms.nowRead(context, store.unreadRefs())) > 0) {
+            Notifier.activeThreadKeys(context).filter { store.unreadIncoming(it, limit = 1).isEmpty() }.forEach { Notifier.cancel(context, it) }
+            store.notifyChanged()
         }
         if (!Graph.prefs.notifyWhenNotDefault) return
         // Only recent messages: never flood notifications after a long gap.

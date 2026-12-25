@@ -166,7 +166,7 @@ class StoreAndBackupTest {
         assertEquals("image/png,video/mp4", store.conversations(Category.PERSONAL).first { it.threadKey == "g:42" }.attachments)
         assertEquals(g.id, store.messageByMmsId(8)?.id)
         assertEquals(listOf(8L), store.unreadMmsIds("g:42"))
-        assertEquals(listOf(7L), store.mmsIdsForThread("9000000001"))
+        assertEquals(listOf(7L), store.mmsRefsForThread("9000000001").map { it.systemId })
         assertEquals(0, store.smsCount()) // XML backups hold SMS only
     }
 
@@ -541,5 +541,38 @@ class StoreAndBackupTest {
         val noId = raw("+919000000002", "four", ms(2, 10)).copy(systemId = null)
         assertEquals(listOf(noId), store.notCopied(listOf(noId)))
         assertTrue(store.notCopied(emptyList()).isEmpty())
+    }
+
+    @Test fun readInTheOtherAppCountsAsReadHere() {
+        insert(raw("+919000000001", "one", 1000, systemId = 5, read = false), raw("+919000000001", "two", 2000, systemId = 6, read = false))
+        assertEquals(2, store.unreadRefs().size)
+        // Same id, different date: another message that reused the id. It must not count.
+        assertEquals(0, store.markRead(listOf(org.newsms.organizer.data.PhoneRef(5, 999))))
+        assertEquals(1, store.markRead(listOf(org.newsms.organizer.data.PhoneRef(5, 1000))))
+        assertEquals(listOf("two"), store.unreadIncoming("9000000001").map { it.body })
+    }
+
+    @Test fun messagesStuckSendingBecomeNotSent() {
+        insert(raw("+919000000001", "old", 1000, type = SmsType.OUTBOX, systemId = 5), raw("+919000000001", "new", 9000, type = SmsType.OUTBOX, systemId = 6))
+        assertEquals(listOf(5L), store.failStuckSending(5000).map { it.systemId })
+        assertEquals(listOf(SmsType.FAILED, SmsType.OUTBOX), store.threadMessages("9000000001").map { it.type })
+    }
+
+    @Test fun deletingAPictureMessageChecksItsDateToo() {
+        val where = org.newsms.organizer.sms.PhoneMms.deleteSelection(listOf(org.newsms.organizer.data.PhoneRef(7, 1733650000000)))
+        assertEquals("(_id = 7 AND date IN (1733650000, 1733650000000))", where)
+    }
+
+    @Test fun hugeTextInABackupCanBeReadBack() {
+        insert(raw("+919000000001", "x".repeat(3_000_000), 1000))
+        assertTrue(store.threadMessages("9000000001").single().body.length in 100_000..100_001)
+    }
+
+    @Test fun replacedDatabaseIsNoticed() {
+        assertTrue(store.isBlank())
+        insert(raw("+919000000001", "one", 1000))
+        assertEquals(false, store.isBlank())
+        store.deleteMessages(store.threadMessages("9000000001").map { it.id })
+        assertEquals(false, store.isBlank()) // you deleted them; they must not come back
     }
 }

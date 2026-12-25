@@ -50,9 +50,6 @@ object Sims {
         }.getOrDefault(emptyList())
     }
 
-    fun labelFor(context: Context, subId: Int): String? =
-        if (subId < 0) null else list(context).firstOrNull { it.subId == subId }?.let { "SIM ${it.slot + 1}" }
-
     /** SmsManager for a SIM; falls back to the phone's default SMS SIM, then the first active SIM. */
     fun smsManager(context: Context, subId: Int): SmsManager {
         val base = context.getSystemService(SmsManager::class.java)
@@ -67,12 +64,17 @@ object Sims {
 
 object ContactNames {
     private val cache = ConcurrentHashMap<String, String>()
+    @Volatile private var cachedSince = 0L
 
     /** Contact name for a phone number, or null. */
     fun name(context: Context, address: String): String? {
         if (!Address.isPhoneNumber(address)) return null
         if (!Graph.hasPermission(Manifest.permission.READ_CONTACTS)) return null
-        val key = Address.threadKey(address)
+        // Look again after a while: a person may have been added to the contacts since.
+        val now = android.os.SystemClock.elapsedRealtime()
+        if (now - cachedSince > 10 * 60_000L) { cache.clear(); cachedSince = now }
+        // The whole number: a foreign number can end in the same 10 digits as a contact, and must not borrow their name.
+        val key = address.filter { it.isDigit() || it == '+' }
         cache[key]?.let { return it.ifEmpty { null } }
         val name = runCatching {
             val uri = Uri.withAppendedPath(ContactsContract.PhoneLookup.CONTENT_FILTER_URI, Uri.encode(address))

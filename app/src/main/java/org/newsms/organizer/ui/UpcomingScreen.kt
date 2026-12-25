@@ -168,7 +168,7 @@ fun UpcomingScreen(nav: NavModel) {
 @Composable
 private fun TripRow(e: UpcomingEvent, onOpen: () -> Unit, onEdit: () -> Unit, onRemove: () -> Unit) {
     val context = LocalContext.current
-    val from = remember(e.address) { ContactNames.display(context, e.address) }
+    val from = contactName(e.address)
     var menu by remember { mutableStateOf(false) }
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
     Card(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp).clickable(onClickLabel = "Open message", onClick = onOpen)) {

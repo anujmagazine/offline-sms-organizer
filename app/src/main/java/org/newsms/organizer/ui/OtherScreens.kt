@@ -15,6 +15,8 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -62,7 +64,6 @@ import kotlinx.coroutines.withContext
 import org.newsms.organizer.Graph
 import org.newsms.organizer.core.Address
 import org.newsms.organizer.data.Msg
-import org.newsms.organizer.sms.ContactNames
 import org.newsms.organizer.sms.DefaultSms
 import org.newsms.organizer.sms.Sims
 import org.newsms.organizer.sms.SmsActions
@@ -105,7 +106,7 @@ fun SearchScreen(nav: NavModel) {
                 item { Text("No matches", Modifier.padding(24.dp), color = MaterialTheme.colorScheme.onSurfaceVariant) }
             }
             items(results, key = { it.id }) { m ->
-                val name = remember(m.address) { ContactNames.display(context, m.address) }
+                val name = contactName(m.address)
                 Row(
                     Modifier.fillMaxWidth().clickable { nav.push(Screen.Thread(m.threadKey)) }.padding(horizontal = 16.dp, vertical = 10.dp),
                     verticalAlignment = Alignment.CenterVertically,
@@ -156,12 +157,16 @@ fun NewMessageScreen(nav: NavModel, initialAddress: String, initialBody: String)
     var subId by remember { mutableStateOf(Graph.prefs.preferredSubId.takeIf { id -> sims.any { it.subId == id } } ?: sims.firstOrNull()?.subId ?: -1) }
     val pickContact = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { res ->
         val uri = res.data?.data ?: return@rememberLauncherForActivityResult
-        context.contentResolver.query(uri, arrayOf(ContactsContract.CommonDataKinds.Phone.NUMBER), null, null, null)?.use { c ->
-            if (c.moveToFirst()) to = c.getString(0) ?: to
-        }
+        runCatching {
+            context.contentResolver.query(uri, arrayOf(ContactsContract.CommonDataKinds.Phone.NUMBER), null, null, null)?.use { c ->
+                if (c.moveToFirst()) to = Address.tidyInput(c.getString(0) ?: to)
+            }
+        }.onFailure { context.toast("Couldn't read that contact. Type the number instead.") }
     }
-    val makeDefault = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { Graph.resumeTick.value++ }
-    val valid = Address.canReply(to) && body.isNotBlank()
+    val makeDefault = rememberMakeDefault()
+    val number = Address.tidyInput(to)
+    val valid = Address.canReply(number) && body.isNotBlank()
+    var sending by remember { mutableStateOf(false) }
 
     Scaffold(
         topBar = {
@@ -171,10 +176,10 @@ fun NewMessageScreen(nav: NavModel, initialAddress: String, initialBody: String)
             )
         },
     ) { padding ->
-        Column(Modifier.padding(padding).padding(16.dp).imePadding(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Column(Modifier.padding(padding).imePadding().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             if (!isDefault) {
                 InfoCard("Sending needs default SMS app", "Make Offline SMS Organizer your default SMS app to send messages.", "Make default") {
-                    DefaultSms.requestIntent(context)?.let { makeDefault.launch(it) }
+                    makeDefault()
                 }
             }
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -182,25 +187,31 @@ fun NewMessageScreen(nav: NavModel, initialAddress: String, initialBody: String)
                     value = to, onValueChange = { to = it }, label = { Text("To (phone number)") },
                     singleLine = true, modifier = Modifier.weight(1f),
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
+                    supportingText = if (number.isEmpty() || Address.canReply(number)) null
+                    else ({ Text(if (to.any { it in ",;" }) "One phone number at a time" else "Enter a complete phone number") }),
                 )
                 IconButton(onClick = {
-                    pickContact.launch(android.content.Intent(android.content.Intent.ACTION_PICK, ContactsContract.CommonDataKinds.Phone.CONTENT_URI))
+                    pickContact.tryLaunch(
+                        context, android.content.Intent(android.content.Intent.ACTION_PICK, ContactsContract.CommonDataKinds.Phone.CONTENT_URI),
+                        "No contacts app found. Type the number instead.",
+                    )
                 }) { Icon(Icons.Default.Person, "Pick contact") }
             }
             if (sims.size > 1) SimPicker(sims, subId) { subId = it; Graph.prefs.preferredSubId = it }
             OutlinedTextField(
                 value = body, onValueChange = { body = it }, label = { Text("Message") },
-                modifier = Modifier.fillMaxWidth(), minLines = 4,
+                modifier = Modifier.fillMaxWidth(), minLines = 4, maxLines = 10,
             )
             Button(
-                enabled = isDefault && valid,
+                enabled = isDefault && valid && !sending,
                 onClick = {
-                    val address = to.trim()
+                    sending = true // a second tap must not send (and charge for) it twice
+                    val address = number
                     val text = body
                     scope.launch {
                         val id = SmsActions.send(context, address, text, subId)
                         if (id >= 0) nav.replace(Screen.Thread(Address.threadKey(address)))
-                        else context.toast("Couldn't send. Check the number.")
+                        else { sending = false; context.toast("Couldn't send. Check the number.") }
                     }
                 },
                 modifier = Modifier.align(Alignment.End),

@@ -58,6 +58,8 @@ import org.newsms.organizer.sms.ContactNames
 import org.newsms.organizer.sms.DefaultSms
 import org.newsms.organizer.sms.PhoneSms
 import org.newsms.organizer.sms.Sync
+import org.newsms.organizer.core.PhoneTips
+import android.os.Build
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -95,7 +97,7 @@ fun SettingsScreen(nav: NavModel) {
     var confirmRecategorize by remember { mutableStateOf(false) }
 
     val refresh: (Any?) -> Unit = { Graph.resumeTick.value++ }
-    val makeDefault = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult(), refresh)
+    val makeDefault = rememberMakeDefault()
     val permissions = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { refresh(null); ContactNames.clear() }
     val exportFile = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/xml")) { uri ->
         if (uri != null) Ops.run("Exporting backup") { p -> "Saved ${Backup.exportTo(context, uri, p)} messages to the backup file." }
@@ -112,9 +114,15 @@ fun SettingsScreen(nav: NavModel) {
     }
     val pickFolder = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
         if (uri != null) {
-            context.contentResolver.takePersistableUriPermission(
-                uri, Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
-            )
+            val kept = runCatching {
+                context.contentResolver.takePersistableUriPermission(
+                    uri, Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
+                )
+            }.isSuccess
+            if (!kept) {
+                context.toast("The app can't keep using that folder. Choose one on the phone, such as Documents.")
+                return@rememberLauncherForActivityResult
+            }
             Graph.prefs.autoBackupFolder = uri.toString()
             backupFolder = uri.toString()
             Backup.scheduleWeekly(context)
@@ -146,13 +154,13 @@ fun SettingsScreen(nav: NavModel) {
                     else "Preview mode: your current SMS app still sends and receives. This app reads and organizes your messages.",
                 )
                 if (!isDefault) {
-                    Button(onClick = { DefaultSms.requestIntent(context)?.let { makeDefault.launch(it) } }) { Text("Make Offline SMS Organizer the default") }
+                    Button(onClick = { makeDefault() }) { Text("Make Offline SMS Organizer the default") }
                 }
                 Text(
                     "To switch back later: phone Settings › Apps › Choose default apps › SMS app. No messages are lost either way.",
                     style = MaterialTheme.typography.bodySmall,
                 )
-                OutlinedButton(onClick = { context.startActivity(DefaultSms.defaultAppsSettingsIntent()) }) { Text("Open default apps settings") }
+                OutlinedButton(onClick = { context.tryStart(DefaultSms.defaultAppsSettingsIntent()) }) { Text("Open default apps settings") }
             }
 
             Section("Messages on this phone") {
@@ -202,9 +210,9 @@ fun SettingsScreen(nav: NavModel) {
                 }
                 if (protectedBackups) TextButton(onClick = { passwordDialog = true }) { Text("Change backup password") }
                 Button(enabled = op?.running != true, onClick = {
-                    if (protectedBackups) exportProtected.launch(Backup.suggestedFileName(true)) else exportFile.launch(Backup.suggestedFileName(false))
+                    (if (protectedBackups) exportProtected else exportFile).tryLaunch(context, Backup.suggestedFileName(protectedBackups), NO_FILES_APP)
                 }) { Text("Export backup now") }
-                OutlinedButton(enabled = op?.running != true, onClick = { importFile.launch(arrayOf("text/xml", "application/xml", "*/*")) }) {
+                OutlinedButton(enabled = op?.running != true, onClick = { importFile.tryLaunch(context, arrayOf("text/xml", "application/xml", "*/*"), NO_FILES_APP) }) {
                     Text("Import a backup file")
                 }
                 Text(
@@ -220,7 +228,7 @@ fun SettingsScreen(nav: NavModel) {
                         )
                     }
                     Switch(checked = backupFolder != null, onCheckedChange = { on ->
-                        if (on) pickFolder.launch(null) else {
+                        if (on) pickFolder.tryLaunch(context, null, NO_FILES_APP) else {
                             Backup.cancelWeekly(context)
                             Graph.prefs.autoBackupFolder = null
                             backupFolder = null
@@ -229,7 +237,7 @@ fun SettingsScreen(nav: NavModel) {
                 }
                 if (backupFolder != null) {
                     Text("Keep in the folder", style = MaterialTheme.typography.bodyMedium)
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         listOf(2, 4, 8, 0).forEach { n ->
                             FilterChip(
                                 selected = keepBackups == n,
@@ -255,23 +263,30 @@ fun SettingsScreen(nav: NavModel) {
 
             Section("Notifications & reliability") {
                 val notifOk = remember(tick) { Graph.hasPermission(Manifest.permission.POST_NOTIFICATIONS) }
+                // Android stops showing its question after two refusals, and Android 12 has none: its settings page always works.
+                fun openNotificationSettings() = context.tryStart(
+                    Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
+                )
                 val batteryOk = remember(tick) {
                     context.getSystemService(PowerManager::class.java).isIgnoringBatteryOptimizations(context.packageName)
                 }
                 Text(if (notifOk) "✓ Notifications allowed" else "Notifications are off")
-                if (!notifOk) Button(onClick = { permissions.launch(arrayOf(Manifest.permission.POST_NOTIFICATIONS)) }) { Text("Allow notifications") }
+                if (!notifOk) Button(onClick = { openNotificationSettings() }) { Text("Allow notifications") }
                 Text(if (batteryOk) "✓ Battery optimization is off for this app" else "Battery optimization may delay OTP notifications")
                 if (!batteryOk) {
                     Button(onClick = {
-                        context.startActivity(
-                            Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:${context.packageName}"))
+                        context.tryStart(
+                            Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:${context.packageName}")),
+                            "Open App info › Battery and choose Unrestricted",
                         )
                     }) { Text("Allow running in background") }
                 }
-                Text(
-                    "On Samsung, also: Settings › Battery › Background usage limits › Never sleeping apps › add Offline SMS Organizer.",
-                    style = MaterialTheme.typography.bodySmall,
-                )
+                PhoneTips.background(Build.MANUFACTURER)?.let { tip ->
+                    Text(tip + " " + PhoneTips.NAMES_VARY, style = MaterialTheme.typography.bodySmall)
+                    if (!Build.MANUFACTURER.equals("samsung", true)) OutlinedButton(onClick = {
+                        context.tryStart(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:${context.packageName}")))
+                    }) { Text("Open App info") }
+                }
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
                         Text("Notify even when not the default SMS app", fontWeight = FontWeight.Medium)
@@ -284,12 +299,10 @@ fun SettingsScreen(nav: NavModel) {
                     Switch(checked = notifyNotDefault, onCheckedChange = { notifyNotDefault = it; Graph.prefs.notifyWhenNotDefault = it })
                 }
                 Text(
-                    "Unread count on the icon: Settings › Notifications › Advanced settings › App icon badges › Show number.",
+                    PhoneTips.badge(Build.MANUFACTURER),
                     style = MaterialTheme.typography.bodySmall,
                 )
-                OutlinedButton(onClick = {
-                    context.startActivity(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName))
-                }) { Text("Notification categories") }
+                OutlinedButton(onClick = { openNotificationSettings() }) { Text("Notification categories") }
             }
 
             Section("Upcoming") {
@@ -361,7 +374,7 @@ fun SettingsScreen(nav: NavModel) {
                             style = MaterialTheme.typography.bodySmall,
                         )
                     }
-                    Switch(checked = appLock, enabled = canLock, onCheckedChange = { appLock = it; Graph.prefs.appLock = it })
+                    Switch(checked = appLock, enabled = canLock, onCheckedChange = { appLock = it; Graph.prefs.appLock = it; ScreenGuard.apply(context) })
                 }
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
@@ -391,7 +404,7 @@ fun SettingsScreen(nav: NavModel) {
                     })
                 }
                 if (otpDays > 0) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         listOf(1, 3, 7, 30).forEach { d ->
                             FilterChip(
                                 selected = otpDays == d,
@@ -557,9 +570,11 @@ fun RestrictedSettingsHelp() {
         style = MaterialTheme.typography.bodySmall,
     )
     OutlinedButton(onClick = {
-        context.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:${context.packageName}")))
+        context.tryStart(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:${context.packageName}")))
     }) { Text("Open App info") }
 }
+
+private const val NO_FILES_APP = "This phone has no Files app to choose a place with"
 
 val OnboardingPermissions = arrayOf(
     Manifest.permission.READ_SMS,

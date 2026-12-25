@@ -9,6 +9,7 @@ import kotlinx.coroutines.flow.update
 import org.newsms.organizer.core.Address
 import org.newsms.organizer.core.Category
 import org.newsms.organizer.core.Classifier
+import org.newsms.organizer.core.OtpExtractor
 import org.newsms.organizer.core.SenderRule
 import org.newsms.organizer.core.YearInSms
 import org.newsms.organizer.core.YearRow
@@ -33,12 +34,15 @@ class MessageStore(
     fun buildMsg(raw: RawSms, source: Int, rule: SenderRule?): Msg {
         val key = raw.threadKey ?: Address.threadKey(raw.address)
         val incoming = raw.type == SmsType.INBOX
-        val result = classify(raw.address, raw.body, incoming, rule)
+        // One odd message must never stop the ones after it from being copied.
+        val result = try { classify(raw.address, raw.body.take(OtpExtractor.MAX_CHECKED), incoming, rule) } catch (e: Exception) { Classifier.Result(Category.PERSONAL, null) }
+            catch (e: StackOverflowError) { Classifier.Result(Category.PERSONAL, null) }
         return Msg(
             systemId = raw.systemId,
             address = raw.address,
             threadKey = key,
-            body = raw.body,
+            // Android can't read back a row of about 2 MB, so a huge text in a backup file would break every list.
+            body = if (raw.body.length > MAX_BODY) raw.body.take(MAX_BODY) + "…" else raw.body,
             date = raw.date,
             dateSent = raw.dateSent,
             type = raw.type,
@@ -158,14 +162,14 @@ class MessageStore(
             arrayOf(threadKey)
         ).use { c -> buildList { while (c.moveToNext()) add(c.getLong(0)) } }
 
-    fun mmsIdsFor(ids: List<Long>): List<Long> = ids.chunked(500).flatMap { chunk ->
-        db.rawQuery("SELECT mms_id FROM messages WHERE mms_id IS NOT NULL AND id IN (${chunk.joinToString(",")})", null)
-            .use { c -> buildList { while (c.moveToNext()) add(c.getLong(0)) } }
+    fun mmsRefsFor(ids: List<Long>): List<PhoneRef> = ids.chunked(500).flatMap { chunk ->
+        db.rawQuery("SELECT mms_id, date FROM messages WHERE mms_id IS NOT NULL AND id IN (${chunk.joinToString(",")})", null)
+            .use { c -> buildList { while (c.moveToNext()) add(PhoneRef(c.getLong(0), c.getLong(1))) } }
     }
 
-    fun mmsIdsForThread(threadKey: String): List<Long> =
-        db.rawQuery("SELECT mms_id FROM messages WHERE mms_id IS NOT NULL AND archived != 1 AND thread_key = ?", arrayOf(threadKey))
-            .use { c -> buildList { while (c.moveToNext()) add(c.getLong(0)) } }
+    fun mmsRefsForThread(threadKey: String): List<PhoneRef> =
+        db.rawQuery("SELECT mms_id, date FROM messages WHERE mms_id IS NOT NULL AND archived != 1 AND thread_key = ?", arrayOf(threadKey))
+            .use { c -> buildList { while (c.moveToNext()) add(PhoneRef(c.getLong(0), c.getLong(1))) } }
 
     // ---------- Picture messages waiting to download ----------
 
@@ -198,6 +202,19 @@ class MessageStore(
 
     fun updateType(id: Long, type: Int) {
         db.update("messages", ContentValues().apply { put("type", type) }, "id = ?", arrayOf(id.toString()))
+    }
+
+    /**
+     * Messages still "Sending…" since before [before]: the phone was restarted, or never reported back. Marks them
+     * as not sent, so they can be retried. Returns their phone-database ids.
+     */
+    fun failStuckSending(before: Long): List<PhoneRef> {
+        val where = "type IN (${SmsType.OUTBOX}, ${SmsType.QUEUED}) AND date < ?"
+        val args = arrayOf(before.toString())
+        val refs = db.rawQuery("SELECT system_id, date FROM messages WHERE system_id IS NOT NULL AND $where", args)
+            .use { c -> buildList { while (c.moveToNext()) add(PhoneRef(c.getLong(0), c.getLong(1))) } }
+        if (db.update("messages", ContentValues().apply { put("type", SmsType.FAILED) }, where, args) > 0) notifyChanged()
+        return refs
     }
 
     fun updateSystemId(id: Long, systemId: Long) {
@@ -402,6 +419,10 @@ class MessageStore(
         db.rawQuery("SELECT * FROM messages WHERE thread_key = ? AND archived != 1 ORDER BY date ASC, id ASC", arrayOf(threadKey))
             .use { c -> buildList { while (c.moveToNext()) add(c.toMsg()) } }
 
+    /** Nothing copied and nothing deleted: a new or replaced database, so everything on the phone needs copying. */
+    fun isBlank(): Boolean =
+        db.rawQuery("SELECT EXISTS(SELECT 1 FROM messages) + EXISTS(SELECT 1 FROM deleted_keys)", null).use { c -> c.moveToFirst(); c.getInt(0) == 0 }
+
     fun maxId(): Long = db.rawQuery("SELECT IFNULL(MAX(id), 0) FROM messages", null).use { c -> c.moveToFirst(); c.getLong(0) }
 
     /** Conversations that got new unread incoming messages (not spam) with local id > [afterId] and date >= [since]. */
@@ -418,6 +439,20 @@ class MessageStore(
             "SELECT system_id FROM messages WHERE thread_key = ? AND read = 0 AND type = 1 AND system_id IS NOT NULL",
             arrayOf(threadKey)
         ).use { c -> buildList { while (c.moveToNext()) add(c.getLong(0)) } }
+
+    /** The newest unread incoming SMS that also exist on the phone. */
+    fun unreadRefs(limit: Int = 3000): List<PhoneRef> =
+        db.rawQuery(
+            "SELECT system_id, date FROM messages WHERE read = 0 AND type = 1 AND system_id IS NOT NULL ORDER BY date DESC LIMIT $limit", null
+        ).use { c -> buildList { while (c.moveToNext()) add(PhoneRef(c.getLong(0), c.getLong(1))) } }
+
+    /** Marks single messages read, in this app only. Returns how many changed. */
+    fun markRead(refs: List<PhoneRef>): Int = refs.chunked(100).sumOf { chunk ->
+        db.update(
+            "messages", ContentValues().apply { put("read", 1) },
+            "read = 0 AND (" + chunk.joinToString(" OR ") { "(system_id = ${it.systemId} AND date = ${it.date})" } + ")", null
+        )
+    }
 
     fun unreadIncoming(threadKey: String, limit: Int = 6): List<Msg> =
         db.rawQuery(
@@ -533,6 +568,8 @@ class MessageStore(
     }
 
     companion object {
+        private const val MAX_BODY = 100_000
+
         /** Search words: runs of letters (with the vowel signs of Indian scripts) and digits. */
         fun searchWords(query: String): List<String> =
             query.lowercase().split(Regex("[^\\p{L}\\p{M}\\p{N}]+")).filter { it.isNotBlank() }

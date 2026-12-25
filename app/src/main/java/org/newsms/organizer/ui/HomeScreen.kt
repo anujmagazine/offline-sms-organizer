@@ -2,8 +2,6 @@ package org.newsms.organizer.ui
 
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -14,6 +12,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
@@ -64,7 +63,6 @@ import org.newsms.organizer.core.Category
 import org.newsms.organizer.data.Conversation
 import org.newsms.organizer.data.SmsType
 import org.newsms.organizer.notify.Notifier
-import org.newsms.organizer.sms.ContactNames
 import org.newsms.organizer.sms.DefaultSms
 
 private val tabs: List<Category?> =
@@ -77,21 +75,22 @@ fun HomeScreen(nav: NavModel) {
     val tick by Graph.resumeTick.collectAsState()
     var tabIndex by rememberSaveable { mutableIntStateOf(0) }
     val filter = tabs[tabIndex]
-    val conversations by rememberQuery(filter, initial = emptyList<Conversation>()) { Graph.store.conversations(filter) }
+    val conversations by rememberQuery(filter, initial = nav.lists[filter].orEmpty()) {
+        Graph.store.conversations(filter).also { nav.lists[filter] = it }
+    }
     val unread by rememberQuery(initial = emptyMap<Category?, Int>()) { Graph.store.unreadCounts() }
     val isDefault = remember(tick) { DefaultSms.isDefault(context) }
     val canRead = remember(tick) { Graph.canReadSms() }
-    val makeDefault = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) {
-        Graph.resumeTick.value++
-    }
+    val makeDefault = rememberMakeDefault()
 
     // At the top of the list, stay there when a new conversation arrives; otherwise it would land out of sight above.
-    val listState = androidx.compose.foundation.lazy.rememberLazyListState()
+    // Each tab starts at its top.
+    val listState = androidx.compose.runtime.key(tabIndex) { androidx.compose.foundation.lazy.rememberLazyListState() }
     val shown = remember { arrayOf(conversations) }
     if (shown[0] !== conversations) {
         shown[0] = conversations
         androidx.compose.runtime.snapshots.Snapshot.withoutReadObservation {
-            if (!listState.canScrollBackward) listState.requestScrollToItem(0)
+            if (listState.firstVisibleItemIndex == 0 && listState.firstVisibleItemScrollOffset == 0) listState.requestScrollToItem(0)
         }
     }
 
@@ -111,7 +110,7 @@ fun HomeScreen(nav: NavModel) {
                 "You're viewing your messages. Your current SMS app still sends and receives. " +
                     "Switch when you're happy with what you see.",
                 "Make default"
-            ) { DefaultSms.requestIntent(context)?.let { makeDefault.launch(it) } }
+            ) { makeDefault() }
         }
     }
     val tabRow: @Composable () -> Unit = {
@@ -146,7 +145,7 @@ fun HomeScreen(nav: NavModel) {
         topBar = {
             Column(if (glass) Modifier.glassBar(hazeState) else Modifier) {
                 TopAppBar(
-                    title = { Text("Messages") },
+                    title = { Text("Messages", maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis) },
                     colors = if (glass) glassTopBarColors() else TopAppBarDefaults.topAppBarColors(),
                     actions = {
                         IconButton(onClick = { nav.push(Screen.Upcoming) }) { Icon(Icons.Default.DateRange, "Upcoming") }
@@ -201,21 +200,22 @@ fun HomeScreen(nav: NavModel) {
             }
         } else {
             Column(Modifier.padding(padding).fillMaxSize()) {
-                notices()
                 tabRow()
-                if (canRead && (filter == null || filter == Category.TRANSACTIONS)) UpcomingCard { nav.push(Screen.Upcoming) }
-                if (conversations.isEmpty()) {
-                    Box(Modifier.fillMaxSize().padding(32.dp), contentAlignment = Alignment.Center) {
-                        Text(emptyText, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                // Everything else scrolls: with large text or a small screen the cards could otherwise fill it.
+                LazyColumn(Modifier.fillMaxSize(), state = listState, contentPadding = PaddingValues(bottom = 88.dp)) {
+                    item { notices() }
+                    if (canRead && (filter == null || filter == Category.TRANSACTIONS)) item { UpcomingCard { nav.push(Screen.Upcoming) } }
+                    if (conversations.isEmpty()) item {
+                        Text(
+                            emptyText, Modifier.fillMaxWidth().padding(32.dp),
+                            style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
                     }
-                } else {
-                    LazyColumn(state = listState, contentPadding = PaddingValues(bottom = 88.dp)) {
-                        items(conversations, key = { it.threadKey }) { conv ->
-                            ConversationRow(conv, showOtpButton = conv.otp != null) {
-                                nav.push(Screen.Thread(conv.threadKey))
-                            }
-                            HorizontalDivider(Modifier.padding(start = 72.dp), thickness = 0.5.dp)
+                    items(conversations, key = { it.threadKey }) { conv ->
+                        ConversationRow(conv, showOtpButton = conv.otp != null) {
+                            nav.push(Screen.Thread(conv.threadKey))
                         }
+                        HorizontalDivider(Modifier.padding(start = 72.dp), thickness = 0.5.dp)
                     }
                 }
             }
@@ -226,7 +226,7 @@ fun HomeScreen(nav: NavModel) {
 @Composable
 fun ConversationRow(conv: Conversation, showOtpButton: Boolean, onClick: () -> Unit) {
     val context = LocalContext.current
-    val name = remember(conv.address) { ContactNames.display(context, conv.address) }
+    val name = contactName(conv.address)
     val bold = conv.unread > 0
     Row(
         Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 16.dp, vertical = 12.dp),
@@ -255,7 +255,7 @@ fun ConversationRow(conv: Conversation, showOtpButton: Boolean, onClick: () -> U
                 Text(
                     if (scam.level == org.newsms.organizer.core.ScamCheck.Level.DANGER) "⚠ Looks like a scam" else "⚠ Be careful",
                     style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold,
-                    color = if (scam.level == org.newsms.organizer.core.ScamCheck.Level.DANGER) MaterialTheme.colorScheme.error else androidx.compose.ui.graphics.Color(0xFF8A6100),
+                    color = if (scam.level == org.newsms.organizer.core.ScamCheck.Level.DANGER) MaterialTheme.colorScheme.error else cautionColor(),
                     modifier = Modifier.padding(top = 2.dp),
                 )
             }
@@ -263,7 +263,7 @@ fun ConversationRow(conv: Conversation, showOtpButton: Boolean, onClick: () -> U
                 FilledTonalButton(
                     onClick = { Notifier.copyOtp(context, conv.otp) },
                     contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
-                    modifier = Modifier.padding(top = 4.dp).height(32.dp),
+                    modifier = Modifier.padding(top = 4.dp).heightIn(min = 32.dp),
                 ) { Text("Copy OTP ${conv.otp}") }
             }
         }

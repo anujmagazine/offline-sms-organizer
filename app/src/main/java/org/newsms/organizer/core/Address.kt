@@ -16,6 +16,20 @@ object Address {
         return t.count { it.isDigit() } >= 7
     }
 
+    /**
+     * Tidies a typed, pasted or picked number: numbers copied from chats and contacts often carry invisible
+     * marks, special spaces or long dashes, which would make a good number look invalid.
+     */
+    fun tidyInput(raw: String): String = buildString {
+        for (c in raw) when {
+            c.category == CharCategory.FORMAT || c.category == CharCategory.CONTROL -> Unit
+            c.category == CharCategory.DASH_PUNCTUATION -> append('-')
+            c.isWhitespace() -> append(' ')
+            c.isDigit() -> append(Character.digit(c, 10))
+            else -> append(c)
+        }
+    }.trim()
+
     fun isShortCode(raw: String): Boolean {
         val t = raw.trim()
         return t.length in 3..6 && t.all { it.isDigit() }

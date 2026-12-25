@@ -27,6 +27,7 @@ import androidx.compose.ui.unit.dp
 import androidx.core.content.FileProvider
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import org.newsms.organizer.core.AppFiles
 import org.newsms.organizer.sms.MmsPart
 import org.newsms.organizer.sms.PhoneMms
 import java.io.File
@@ -98,22 +99,32 @@ private fun loadScaled(context: Context, part: MmsPart, maxSide: Int): Bitmap? =
     }
 }.getOrNull()
 
+private const val APP_FILE_BLOCKED = "For your safety, app files (APK) sent by message can't be opened. Scammers use them to steal OTPs."
+
 /** Opens an attachment in another app, through a private copy shared just for viewing. */
 fun openPart(context: Context, part: MmsPart) {
     if (isAppFile(part)) {
-        context.toast("For your safety, app files (APK) sent by message can't be opened. Scammers use them to steal OTPs.")
+        context.toast(APP_FILE_BLOCKED)
         return
     }
     runCatching {
+        val type = AppFiles.safeType(part.contentType)
         val dir = File(context.cacheDir, "shared").apply { mkdirs() }
         dir.listFiles()?.filter { System.currentTimeMillis() - it.lastModified() > 86_400_000L }?.forEach { it.delete() }
-        val ext = MimeTypeMap.getSingleton().getExtensionFromMimeType(part.contentType.lowercase()) ?: "bin"
+        val ext = MimeTypeMap.getSingleton().getExtensionFromMimeType(type) ?: "bin"
         val file = File(dir, "attachment-${part.id}.$ext")
         if (!file.exists()) {
-            context.contentResolver.openInputStream(part.uri)?.use { input -> file.outputStream().use { input.copyTo(it) } }
+            val partial = File(dir, file.name + ".tmp") // only a complete copy gets the real name
+            context.contentResolver.openInputStream(part.uri)?.use { input -> partial.outputStream().use { input.copyTo(it) } }
+            partial.renameTo(file)
+        }
+        if (AppFiles.containsApp(file)) {
+            file.delete()
+            context.toast(APP_FILE_BLOCKED)
+            return
         }
         val uri = FileProvider.getUriForFile(context, context.packageName + ".files", file)
-        val view = Intent(Intent.ACTION_VIEW).setDataAndType(uri, part.contentType.lowercase())
+        val view = Intent(Intent.ACTION_VIEW).setDataAndType(uri, type)
             .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         context.startActivity(Intent.createChooser(view, null).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
     }.onFailure {
@@ -122,8 +133,4 @@ fun openPart(context: Context, part: MmsPart) {
 }
 
 /** Android app installers. Fraudsters send these to take over phones and read OTPs. */
-internal fun isAppFile(part: MmsPart): Boolean {
-    val t = part.contentType.lowercase()
-    return t == "application/vnd.android.package-archive" ||
-        part.name?.lowercase()?.trim()?.let { it.endsWith(".apk") || it.endsWith(".apks") || it.endsWith(".xapk") } == true
-}
+internal fun isAppFile(part: MmsPart): Boolean = AppFiles.looksLikeApp(part.contentType, part.name)
