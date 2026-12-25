@@ -45,7 +45,7 @@ done, and what hasn't.
 
 | | |
 |---|---|
-| **Time in development and testing** | 13 days, from 12 to 24 December 2026, over 17 versions |
+| **Time in development and testing** | 17 days, from the first working version on 8 December to 24 December 2026, over 17 versions |
 | **Automated tests** | 138, run on every change. They include 20,000 deliberately damaged picture messages and oversized messages built to crash the app |
 | **Bugs found and fixed** | More than 25, each listed in the [changelog](CHANGELOG.md) |
 | **Security reviews** | Two reviews of the source code (0.8.1 and 0.9.2). The problems they found are fixed and listed in the changelog |
