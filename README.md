@@ -14,7 +14,7 @@ It's tuned for India (DLT sender IDs, Indian bank SMS, Indian scam patterns), bu
 
 **Contents:** [Why you can trust it](#why-you-can-trust-this-app) · [Install it](#install-it-step-by-step) ·
 [If something blocks you](#if-something-blocks-you) · [Features](#features) ·
-[Preview mode vs default SMS app](#preview-mode-vs-default-sms-app) · [Permissions](#permissions-and-why-theyre-needed) ·
+[Preview mode vs default SMS app](#preview-mode-vs-default-sms-app) · [Which phones](#which-phones-it-works-on) · [Permissions](#permissions-and-why-theyre-needed) ·
 [Privacy](#privacy) · [Battery use](#battery-use) · [Build from source](#build-from-source) · [Known limitations](#known-limitations) ·
 [Contributing](#contributing-and-security) · [License](#license)
 
@@ -227,7 +227,9 @@ certificate whose SHA-256 fingerprint is:
 - Red "Looks like a scam" or yellow "Be careful" warnings with the reasons in plain words, for common Indian scams:
   fake KYC or account block, power disconnection, e-challan and parcel links, app-file (APK) links, OTP and PIN
   tricks, prizes and job offers. Clear scams from numbers that aren't in your contacts are moved to Spam (never deleted).
-- Tapping a link first shows the real website and any warning signs before anything opens.
+- Tapping a link first shows the real website and any warning signs before anything opens, even if the link is written to
+  look like your bank's.
+- App files (APK) sent as attachments can't be opened, even when they're disguised with another name.
 - An OTP that arrives during a phone or WhatsApp call gets an "On a call? Don't share this OTP" warning.
 - Optional: hide the app from screen-sharing apps (AnyDesk, TeamViewer), screen recordings and screenshots.
 
@@ -276,6 +278,23 @@ Until you make Offline SMS Organizer the default, it runs in **Preview mode**.
 The app never makes itself the default without asking. You always confirm in Android's own dialog, and you can switch
 back at any time in **phone Settings › Apps › Choose default apps › SMS app**.
 
+## Which phones it works on
+
+It should run on any phone with **Android 12 or newer**, but few phones have been tried so far.
+
+| Phone | Status | What to know |
+|---|---|---|
+| Samsung | Used every day by the author | Add the app to **Never sleeping apps**, or OTP notifications can be late |
+| Google Pixel and similar | Tested on an Android 14 emulator only | Nothing extra expected |
+| Xiaomi, Redmi, POCO, OPPO, realme, OnePlus, vivo, Huawei, HONOR | **Not tested yet** | These may stop apps in the background, which delays messages |
+
+For these brands, the app shows what to change in **Settings › Notifications & reliability**. The menu names come from public
+guides and can differ on your phone. If something doesn't work, or works well, please
+[tell us](https://github.com/anujmagazine/offline-sms-organizer/issues/new/choose) your phone model and Android version.
+
+**OTPs in Preview mode:** newer Android versions can hold back some OTP messages for up to 3 hours from apps that aren't the
+default SMS app. If an OTP doesn't show up here, look in your other SMS app. As the default app, this one gets them straight away.
+
 ## Permissions and why they're needed
 
 | Permission | Why |
@@ -288,7 +307,7 @@ back at any time in **phone Settings › Apps › Choose default apps › SMS ap
 | Biometrics | For the optional app lock |
 | Vibrate | For notifications |
 | Run at startup | To set trip and appointment reminders again after a restart |
-| Ignore battery optimization | Optional, so that phones like Samsung don't delay OTP notifications |
+| Ignore battery optimization | Optional, so that your phone doesn't delay OTP notifications |
 
 Some small permissions come from Google's libraries for scheduled work and fingerprint unlock: keep the
 phone awake briefly, foreground service, and view network state. "View network state" only tells an app *whether* the
@@ -421,11 +440,7 @@ categories, OTPs, search, your sender choices, and messages imported from backup
 - **Backups** don't yet include your app choices (moved or blocked senders, bills marked paid, changes to Upcoming).
 - **Upcoming reads only what the SMS says.** It can miss a message or get one wrong, and it can't know about live delays.
   It has been tested with made-up messages, not yet with many real ones. Always check your ticket.
-- **Tested on few phones.** Only on a Samsung phone and an Android 14 emulator so far. Xiaomi, OPPO, realme, OnePlus, vivo,
-  Huawei and HONOR phones may stop apps in the background, which delays messages; Settings shows what to change. If
-  something doesn't work on yours, please [report it](CONTRIBUTING.md).
-- **In Preview mode some OTPs can arrive late.** Newer Android versions can hold back some OTP messages for up to 3 hours
-  from apps that aren't the default SMS app. As the default app, you get them straight away.
+- **Tested on few phones,** and some OTPs can be late in Preview mode. See [Which phones it works on](#which-phones-it-works-on).
 - **Built for India.** Scam warnings, bills and spending follow Indian senders and wording. Two numbers with the same last
   10 digits (for example one from another country) share a conversation.
 - **RCS** (Google's chat features) isn't available to third-party apps, so only SMS and MMS are supported.

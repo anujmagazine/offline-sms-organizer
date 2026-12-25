@@ -1,5 +1,9 @@
 # Contributing
 
+The most useful help right now is **trying the app on a phone that isn't a Samsung**, and
+[reporting](https://github.com/anujmagazine/offline-sms-organizer/issues/new/choose) what works and what doesn't. For code, see
+[Build from source](README.md#build-from-source). Everyone taking part is expected to follow the [code of conduct](CODE_OF_CONDUCT.md).
+
 Thanks for helping. A few rules keep the app true to its promise.
 
 ## Privacy rules (non-negotiable)
