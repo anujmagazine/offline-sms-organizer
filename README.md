@@ -10,6 +10,11 @@ analytics and no ads.
 
 It's tuned for India (DLT sender IDs, Indian bank SMS, Indian scam patterns), but works with any SMS.
 
+**[Download the APK](https://github.com/anujmagazine/offline-sms-organizer/releases/latest)** (Android 12 or newer) · [How to install it](#install-it-step-by-step)
+
+> **In India, a normal APK install may be blocked.** That's Google Play Protect, which blocks apps that can read SMS when
+> they're installed from a browser, chat app or file manager. [Why, and what to do](#why-google-may-block-the-install).
+
 > Not affiliated with or endorsed by Microsoft. "SMS Organizer" is mentioned only to describe what this app replaces.
 
 **Contents:** [Why you can trust it](#why-you-can-trust-this-app) · [Install it](#install-it-step-by-step) ·
@@ -61,13 +66,32 @@ done, and what hasn't.
 
 ## Install it, step by step
 
-**You need:** an Android phone with **Android 12 or newer** (check in **Settings › About phone › Software information ›
+**For the USB steps you need:** an Android phone with **Android 12 or newer** (check in **Settings › About phone › Software information ›
 Android version**), a computer, and a USB cable that can carry data. It takes about 20 minutes.
 
-**Why a computer?** In India and several other countries, Google blocks apps that read SMS when they're installed from a
-browser, chat app or file manager, because scammers spread fake apps that way. Installing over USB avoids that
-block, and it's how the author installs it too. If you'd rather not use a computer, see
-[Installing without a computer](#installing-without-a-computer).
+There are two ways to install the same APK:
+
+| | Works in India? | What you need |
+|---|---|---|
+| **Over USB** (the steps below) | Yes, this is how the author installs it | A computer and a USB cable |
+| **[Directly on the phone](#installing-without-a-computer)** | Often blocked by Play Protect | Only the phone |
+
+### Why Google may block the install
+
+Scammers in India spread fake apps that read people's OTPs. So Google Play Protect automatically blocks an app if both of
+these are true:
+
+- it's installed from a **web browser, messaging app or file manager**, and
+- it asks for permissions that are often misused for fraud, such as **reading or receiving SMS**.
+
+Every SMS app needs those permissions, so the block isn't a sign that something was found in this one. Installing over USB
+avoids it.
+
+**Google's own pages:** [the announcement for India](https://blog.google/intl/en-in/products/launching-enhanced-fraud-protection-pilot-in-india/) (October 2024)
+and [the current guidance for developers](https://developers.google.com/android/play-protect/warning-dev-guidance), which describes
+the block without limiting it to India.
+
+**This app isn't on the Play Store**, so the only official download is this GitHub page.
 
 > Menu names below are for Samsung. Other phones use slightly different names; if you can't find one, use the search box
 > at the top of the phone's Settings.
@@ -166,7 +190,7 @@ access, so it can't tell you about updates. To hear about them, click **Watch �
 
 ### Installing without a computer
 
-This works on some phones. In India it's often blocked by Google Play Protect.
+This works on some phones. In India it's often blocked by Google Play Protect ([why](#why-google-may-block-the-install)).
 
 1. In the phone's browser, open the
    [latest release](https://github.com/anujmagazine/offline-sms-organizer/releases/latest) and download the `.apk` file.
